@@ -67,5 +67,5 @@ export default {
   } },
   // A crown, on a cushion. (And one on whoever got it: looks/states.js.)
   crown: { sting: [523, 523, 659, 784, 659, 784, 1047], cues: { fanfare: tada, bow: (tone, burst, k) => tone('triangle', 196, 98, 0.35, 0.14 * k) }, soft: true, held: (g) => { const gold = lam(0xf8c820); part(g, BOX, lam(0xa01840), 0, -2.6, 0.35, 2.3, 0.55, 1.8); for (const s of [-1, 1]) for (const t of [-1, 1]) part(g, BALL, gold, s * 1.15, -2.6, 0.35 + t * 0.9, 0.17); part(g, TUBE, gold, 0, -2.05, 0.35, 0.72, 0.5, 0.72); for (let k = 0; k < 6; k++) part(g, CONE, gold, 0.6 * Math.cos(k * 1.047), -1.6, 0.35 + 0.6 * Math.sin(k * 1.047), 0.2, 0.6, 0.2); } },
-  strike: { sting: [262, 262, 311, 262, 349, 311], cues: { chant: (tone, burst, k) => [220, 220, 262, 220].forEach((f, i) => { for (const d of [1, 1.26, 1.5]) tone('sawtooth', f * d, f * d * 0.96, 0.16, 0.05 * k, i * 0.2); }) } }, // (the placards are on the strikers)
+  strike: { sting: [262, 262, 311, 262, 349, 311], cues: { chant: (tone, burst, k) => [220, 220, 262, 220].forEach((f, i) => { for (const d of [1, 1.26, 1.5]) tone('sawtooth', f * d, f * d * 0.96, 0.17, 0.075 * k, i * 0.2); }) } }, // (the placards are on the strikers)
 };

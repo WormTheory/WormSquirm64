@@ -200,6 +200,6 @@ These play the game in a headless browser (they need Playwright), given its addr
 | `ceremonytest.cjs` | the medal ceremony, with worms eaten, cut up and married |
 | `nettest.cjs` | a whole online race between two tabs, from opening a room to the host leaving (it needs only the folder) |
 | `fxtest.cjs` | pictures of the second cup's tracks, the older events and the nest |
-| `gallery.cjs` | pictures of any event, item, mutation or state by name, from the player's seat and from the roadside |
+| `gallery.cjs` | pictures of any event, item, mutation or state by name, from the player's seat and from the roadside, on any course (`COURSE=7` before the command for the eighth) |
 
 The numbers that set how a worm moves are `TUNE` in `src/sim/worm.js`.

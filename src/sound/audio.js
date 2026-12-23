@@ -11,10 +11,15 @@ export function unlock() {
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    sfxGain = ctx.createGain(); sfxGain.connect(ctx.destination);
+    // Everything goes out through a limiter, so that thunder over a busy bar with both sliders right up is loud, and not a crackle.
+    // (It turns everything up a little, by itself, and the 0.77 takes that off again.)
+    const out = ctx.createGain(), limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -4; limit.knee.value = 0; limit.ratio.value = 20; limit.attack.value = 0.002; limit.release.value = 0.12;
+    out.gain.value = 0.77; out.connect(limit); limit.connect(ctx.destination);
+    sfxGain = ctx.createGain(); sfxGain.connect(out);
     // The music goes through a compressor (so a busy bar can't get too loud) and picks up a faint echo for a bit of room.
     const squash = ctx.createDynamicsCompressor();
-    squash.threshold.value = -18; squash.ratio.value = 4; squash.connect(ctx.destination);
+    squash.threshold.value = -18; squash.ratio.value = 4; squash.connect(out);
     musicGain = ctx.createGain(); musicGain.connect(squash);
     musicBus = ctx.createGain(); musicBus.connect(musicGain);
     const echo = ctx.createDelay(0.5), back = ctx.createGain(), wet = ctx.createGain();

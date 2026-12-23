@@ -5,6 +5,7 @@ import { makeWorm } from './worm.js';
 import { makeAi } from './ai.js';
 import { GENE, airOf } from './genes/index.js';
 import { HATS } from './states.js';
+import { THING } from './things/index.js';
 
 export const MAX_WORMS = 16; // the most a race can grow to, with pieces, clones and strangers
 
@@ -176,8 +177,13 @@ export function blast(race, w, x, z, by = 7) {
 // Leaves something on the road (things/): what sort, where, and whatever else that sort needs. Returns it.
 export function leave(race, type, x, z, more) {
   const t = { id: (race.left = (race.left || 0) + 1), type, x, z, vx: 0, vz: 0, owner: -1, grace: 0, life: Infinity, ...more };
-  race.things.push(t);
+  race.things.push(t); keepIn(race, t);
   return t;
+}
+// Puts something back inside the walls (a metre outside the road's edges, where the kerbs end) if it's gone over them, or through them.
+export function keepIn(race, t) {
+  const tr = race.track, lim = tr.hw + 1 - (THING[t.type].wide || 0.6), l = locate(tr, t.x, t.z, -1);
+  if (Math.abs(l.lat) > lim) { const p = pointAt(tr, l.s, Math.sign(l.lat) * lim); t.x = p.x; t.z = p.z; }
 }
 
 // ---- falling, dying and being bitten

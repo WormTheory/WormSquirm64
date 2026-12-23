@@ -14,9 +14,11 @@ const { chromium } = require('playwright');
   const ws = (fn, arg) => page.evaluate(fn, arg);
   const check = (what, ok) => { console.log((ok ? 'ok    ' : 'FAIL  ') + what); if (!ok) fails.push(what); };
   const quiet = () => page.waitForFunction(() => window.__ws.race.weather.type === 'none', null, { timeout: 30000 });
+  // (No items: somebody's shears cutting a worm in two halfway through would make a worm too many.)
+  const noItems = () => ws(() => { const r = window.__ws.race; for (const b of r.boxes) b.t = 1e9; r.things = []; for (const w of r.worms) w.kit = {}; });
   await page.goto(url); await page.waitForTimeout(800);
   for (const k of ['Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter']) await key(k); // a Grand Prix, first cup
-  await page.waitForTimeout(5600);
+  await noItems(); await page.waitForTimeout(5600);
   const me = await ws(() => window.__ws.G.players[0].me);
   await ws(() => { const r = window.__ws.race; while (r.clock < 3) r.step(1 / 60); window.__ws.G.players[0].cam.pitch = 0.3; });
   // Gene splices. (The test says which mutation each one is to be.)

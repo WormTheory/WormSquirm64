@@ -7,19 +7,20 @@
 //   ghostly                  true if a starred worm goes through it untouched
 //   thrown                   true if it was sent at someone, so a mirror sends it back
 //   low                      true if it lies flat, so a worm that floats goes over it
+//   wide                     how far it goes from its middle, if that's more than 0.6 m: it's kept that far inside the walls
 //   loose                    true if it can be swept aside (and light: true if it can be picked up and thrown)
 //   bag                      true if it goes up a vacuum cleaner and into the bag (and prize: true if it's something a worm would rather keep)
 //   n(t)                     the one number a picture of it needs besides where it is (how wide it is, or whose)
 // What each looks like is in looks/things/.
 import { locate, pointAt } from '../track.js';
 import { GENE } from '../genes/index.js';
-import { stun, drop, near, wear, popped, shove, shifted, along, ride, fly, leave, onRoad, onward, whereabouts, cutWorm, canCut, did, gadget } from '../acts.js';
+import { stun, drop, near, wear, popped, shove, shifted, along, ride, fly, leave, keepIn, onRoad, onward, whereabouts, cutWorm, canCut, did, gadget } from '../acts.js';
 
 const trip = (secs) => (race, t, w) => { stun(race, w, secs); return true; };
 // Whether this thing can do its worst to this worm now. (Once it has, it can't again for so many seconds, so it can be got off.)
 const again = (race, t, w, secs) => { const hit = t.hit || (t.hit = {}); if (race.clock < (hit[w.idx] || 0)) return false; hit[w.idx] = race.clock + secs; return true; };
 // Something flung along the road: it skids to a stop.
-const skid = (race, t, dt) => { if (!t.vx && !t.vz) return; const k = Math.exp(-1.6 * dt); t.x += t.vx * dt; t.z += t.vz * dt; t.vx *= k; t.vz *= k; };
+const skid = (race, t, dt) => { if (Math.hypot(t.vx, t.vz) < 0.1) return; const k = Math.exp(-1.6 * dt); t.x += t.vx * dt; t.z += t.vz * dt; t.vx *= k; t.vz *= k; keepIn(race, t); };
 // Something that can't be got through, only round. (Or by a giant: if it breaks, that's the end of it.)
 const solid = (r, breaks) => (race, t, w) => {
   const dx = w.x - t.x, dz = w.z - t.z, d = Math.hypot(dx, dz);
@@ -48,7 +49,7 @@ const hunt = (speed, stays) => (race, t, dt) => {
 export const OUT = 1.1, FUSE = 1.1; // seconds a boomerang goes out for, and a firework goes up for
 
 export default [
-  { key: 'peel', reach: 1.05, low: true, loose: true, light: true, bag: true, touch: trip(1.3), step: skid },
+  { key: 'peel', reach: 1.05, wide: 1, low: true, loose: true, light: true, bag: true, touch: trip(1.3), step: skid },
   { key: 'pebble', reach: 1.05, thrown: true, light: true, bag: true, touch: trip(1.3), step(race, t, dt, live) {
     const tr = race.track;
     // (A magnetic worm pulls pebbles round towards it.)
@@ -73,17 +74,17 @@ export default [
   { key: 'homing', reach: 1.05, thrown: true, light: true, bag: true, touch: trip(1.5), step: hunt(15, true) },
   { key: 'mole', reach: 1.05, thrown: true, touch: trip(2.2), touches: (t, w) => w.idx === t.target, step: hunt(20) },
   // A sticky puddle: it slows whoever wades through it, for as long as it lasts.
-  { key: 'glue', reach: 1.6, ghostly: true, low: true, loose: true, bag: true, touch(race, t, w) {
+  { key: 'glue', reach: 1.6, wide: 1.7, ghostly: true, low: true, loose: true, bag: true, touch(race, t, w) {
     if (w.giant > 0) return;
     if (!(w.slow > 0)) race.events.push({ type: 'glued', idx: w.idx });
     w.slow = 2.5;
   } },
-  { key: 'compost', reach: 2.4, ghostly: true, touch: solid(2.4) }, // (a giant walks over it)
+  { key: 'compost', reach: 2.4, wide: 2, ghostly: true, touch: solid(2.4) }, // (a giant walks over it)
   // Salt: whoever crosses it writhes on the spot (once every few seconds each, so it can be got off).
-  { key: 'salt', reach: 2.1, ghostly: true, low: true, loose: true, bag: true, touch(race, t, w) { if (again(race, t, w, 5)) stun(race, w, 2); } },
+  { key: 'salt', reach: 2.1, wide: 2.1, ghostly: true, low: true, loose: true, bag: true, touch(race, t, w) { if (again(race, t, w, 5)) stun(race, w, 2); } },
   { key: 'decoy', bag: true }, // (whatever's sent after the worm that left it goes for this)
   // A hole in the road. Down it goes; the hand puts it back just past the hole, and it isn't to fall straight back in.
-  { key: 'hole', reach: 1.84, ghostly: true, low: true, n: (t) => t.r, step(race, t, dt) { if (t.r < t.to) t.r = Math.min(t.to, t.r + dt * 1.2); }, touch(race, t, w) {
+  { key: 'hole', reach: 1.84, wide: 2.3, ghostly: true, low: true, n: (t) => t.r, step(race, t, dt) { if (t.r < t.to) t.r = Math.min(t.to, t.r + dt * 1.2); }, touch(race, t, w) {
     if (w.safe > 0 || !near(w, t.x, t.z, t.r * 0.8) || !drop(race, w, 'fall')) return;
     w.pit = true; w.fall = 1.6; w.safe = 4;
     shifted(race, w, along(race.track, w.s, locate(race.track, t.x, t.z, -1).s + (t.r + 1.6) * onward(race)));
@@ -124,7 +125,7 @@ export default [
   // A cloud of something (n: 0 gas, 1 dust): whoever goes into it stops to cough.
   { key: 'cloud', reach: 1.9, ghostly: true, bag: true, n: (t) => t.n || 0, touch(race, t, w) { if (again(race, t, w, 3)) stun(race, w, 0.6); } },
   // A patch of ice. Whoever crosses it carries on across it, the way they were going, and there's nothing to be done about it.
-  { key: 'ice', reach: 1.8, ghostly: true, low: true, loose: true, touch(race, t, w) {
+  { key: 'ice', reach: 1.8, wide: 1.9, ghostly: true, low: true, loose: true, touch(race, t, w) {
     if (w.mut[GENE.frosty] || w.mut[GENE.sticky] || !again(race, t, w, 2.5)) return;
     const sp = w.spasm, a = Math.atan2(sp ? sp.dx : Math.sin(w.aim), sp ? sp.dz : Math.cos(w.aim)) + race.rng.range(-0.5, 0.5);
     if (shove(w, Math.sin(a), Math.cos(a), 11)) { w.spasm = null; w.stun = Math.max(w.stun, 0.5); race.events.push({ type: 'skid', idx: w.idx }); }
@@ -216,7 +217,7 @@ export default [
     return false;
   } },
   // Half of a pair of holes: down this one, and up out of the other.
-  { key: 'portal', reach: 1.5, low: true, touch(race, t, w) {
+  { key: 'portal', reach: 1.5, wide: 2.1, low: true, touch(race, t, w) {
     const to = race.things.find((q) => q.id === t.mate);
     if (!to || w.safe > 0) return;
     const { s } = locate(race.track, to.x, to.z, -1);
@@ -225,7 +226,7 @@ export default [
     fly(race, w, 2 * onward(race), { secs: 0.6, high: 2.4, lat: 1 }); gadget(race, 'pipe', w);
   } },
   // A trampoline. Whichever way it sends them, it sends them high. (A giant goes straight through it. n: how much it's still shaking.)
-  { key: 'tramp', reach: 1.9, n: (t) => Math.max(0, t.wob), step(race, t, dt) { t.wob -= dt; }, touch(race, t, w) {
+  { key: 'tramp', reach: 1.9, wide: 2.4, n: (t) => Math.max(0, t.wob), step(race, t, dt) { t.wob -= dt; }, touch(race, t, w) {
     if (w.giant > 0) { gadget(race, 'rip', w); return true; }
     if (w.safe > 0) return false;
     const { rng, track } = race, lim = track.hw - 1, lat = locate(track, w.x, w.z, w.hint).lat + rng.range(-3.5, 3.5);
@@ -234,7 +235,7 @@ export default [
     return false;
   } },
   // Whoever sits on it wishes they hadn't, and whoever's near enough to have heard has to stop and laugh.
-  { key: 'whoopee', reach: 1.2, ghostly: true, low: true, loose: true, bag: true, touch(race, t, w) {
+  { key: 'whoopee', reach: 1.2, wide: 1.9, ghostly: true, low: true, loose: true, bag: true, touch(race, t, w) {
     gadget(race, 'whoopee', w);
     if (popped(race, w)) return true;
     w.blush = 1.6; w.spasm = w.queued = null;

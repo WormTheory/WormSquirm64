@@ -38,14 +38,14 @@ export const ITEM_SOUNDS = {
   BOX: (tone, burst, k) => { thud(tone, burst, 0.8 * k); burst(700, 0.2, 0.2 * k, 'bandpass', 0.06); },
   INSURANCE: (tone, burst, k) => { for (let i = 0; i < 5; i++) burst(3600, 0.05, 0.1 * k, 'highpass', i * 0.07); thud(tone, burst, 0.9 * k); dong(tone, burst, 0.6 * k); },  // a signature and a stamp
   PILL: glug,
-  DICE: (tone, burst, k) => { for (let i = 0; i < 8; i++) { burst(1800, 0.03, 0.17 * k, 'bandpass', i * 0.075 + (i % 3) * 0.02); tone('square', 700 + (i % 3) * 140, 600, 0.03, 0.06 * k, i * 0.075); } }, // a rattle
+  DICE: (tone, burst, k) => { for (let i = 0; i < 8; i++) { burst(1800, 0.03, 0.3 * k, 'bandpass', i * 0.075 + (i % 3) * 0.02); tone('square', 700 + (i % 3) * 140, 600, 0.03, 0.1 * k, i * 0.075); } }, // a rattle
   REMOTE: (tone, burst, k) => { for (let i = 0; i < 6; i++) tone('square', i % 2 ? 1480 : 1110, i % 2 ? 1480 : 1110, 0.05, 0.08 * k, i * 0.07); buzz(tone, burst, 0.8 * k); },
   SHEARS: (tone, burst, k) => { tone('triangle', 1700, 2900, 0.22, 0.1 * k); burst(5200, 0.2, 0.12 * k, 'highpass'); },                         // the blades, opening
   DOLL: (tone, burst, k) => { spook(tone, burst, 0.9 * k); for (let i = 0; i < 6; i++) burst(500, 0.05, 0.14 * k, 'lowpass', i * 0.12); },
   ANCHOR: (tone, burst, k) => { for (let i = 0; i < 10; i++) { burst(2400, 0.03, 0.14 * k, 'bandpass', i * 0.04); tone('square', 260, 240, 0.02, 0.07 * k, i * 0.04); } }, // the chain, running out
   KARAOKE: (tone, burst, k) => { [523, 523, 784, 784, 880, 880, 784].forEach((f, i) => { tone('sawtooth', f * (1 + 0.03 * Math.sin(i * 4)), f * 0.97, 0.2, 0.1 * k, i * 0.23); tone('square', f / 2, f / 2, 0.16, 0.04 * k, i * 0.23); }); }, // flat, and with feeling
   MAGNIFIER: (tone, burst, k) => { beam(tone, burst, 0.7 * k); hiss(tone, burst, 0.7 * k); },
-  BOOMERANG: (tone, burst, k) => { for (let i = 0; i < 7; i++) burst(900 + i * 90, 0.09, 0.2 * k, 'bandpass', i * 0.11); },                      // whup, whup, whup
+  BOOMERANG: (tone, burst, k) => { for (let i = 0; i < 7; i++) burst(900 + i * 90, 0.1, 0.42 * k, 'bandpass', i * 0.11); },                      // whup, whup, whup
   BOWLING: (tone, burst, k) => { thud(tone, burst, 1.2 * k); burst(190, 2.2, 0.36 * k); tone('sine', 62, 74, 2, 0.16 * k); },                    // a long low roll
   POTATO: (tone, burst, k) => { hiss(tone, burst, k); for (let i = 0; i < 4; i++) tone('sine', 1150, 1600, 0.08, 0.1 * k, 0.1 + i * 0.12); },    // ooh, ooh, ooh, ooh
   HOLES: (tone, burst, k) => { for (const w of [0, 0.22]) { tone('sine', 900, 120, 0.2, 0.18 * k, w); burst(400, 0.1, 0.2 * k, 'lowpass', w + 0.14); } }, // fwip, fwip
@@ -61,11 +61,11 @@ export const ITEM_SOUNDS = {
 export const ITEM_CUES = {
   boing, unstuck: (tone, burst, k) => { tone('sine', 240, 900, 0.07, 0.22 * k); burst(900, 0.08, 0.2 * k); },              // a cork
   refreshed: (tone, burst, k) => { tone('sine', 700, 420, 0.5, 0.12 * k); tune(784, 988, 1175, 1568)(tone, burst, k); },  // aaah
-  unbox: crunch, claim: till, hop: (tone, burst, k) => tone('square', 300, 620, 0.1, 0.09 * k),
+  unbox: crunch, claim: till, hop: (tone, burst, k) => tone('square', 300, 620, 0.12, 0.12 * k),
   jail: (tone, burst, k) => { clang(tone, burst, k); clang(tone, burst, 0.7 * k); sad(tone, burst, 0.6 * k); },
   snip: (tone, burst, k) => { snip(tone, burst, k); clang(tone, burst, 0.4 * k); }, clang: (tone, burst, k) => { boom(tone, burst, 0.4 * k); clang(tone, burst, k); },
   singe: (tone, burst, k) => { hiss(tone, burst, 0.7 * k); fizz(tone, burst, 0.4 * k); },
-  catch: (tone, burst, k) => { burst(1500, 0.06, 0.25 * k, 'bandpass'); tone('square', 660, 990, 0.08, 0.08 * k, 0.05); },          // smack
+  catch: (tone, burst, k) => { burst(1500, 0.08, 0.45 * k, 'bandpass'); tone('square', 660, 990, 0.09, 0.12 * k, 0.05); },          // smack
   pins: (tone, burst, k) => { for (let i = 0; i < 6; i++) { burst(1900 + (i * 733) % 900, 0.05, 0.2 * k, 'bandpass', i * 0.035); tone('triangle', 900 + (i * 377) % 500, 700, 0.05, 0.12 * k, i * 0.035); } },
   strike: (tone, burst, k) => { ITEM_CUES.pins(tone, burst, 1.3 * k); boom(tone, burst, 0.4 * k); tada(tone, burst, k); },
   pass: (tone, burst, k) => { tone('sine', 1200, 1700, 0.09, 0.12 * k); tone('sine', 1700, 1200, 0.09, 0.12 * k, 0.1); },          // ooh, ooh

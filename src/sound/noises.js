@@ -49,4 +49,4 @@ export const meow = (tone, burst, k = 1) => { tone('sawtooth', 480, 860, 0.16, 0
 export const chomp = (tone, burst, k = 1) => { burst(2000, 0.07, 0.24 * k, 'highpass'); burst(420, 0.25, 0.22 * k); tone('sine', 170, 55, 0.24, 0.18 * k, 0.03); };
 export const scrub = (tone, burst, k = 1) => { for (let i = 0; i < 6; i++) { burst(i % 2 ? 2600 : 1700, 0.09, 0.14 * k, 'bandpass', i * 0.1); tone('sine', 900 + (i % 2) * 300, 1100 + (i % 2) * 300, 0.06, 0.05 * k, i * 0.1 + 0.03); } };
 export const snip = (tone, burst, k = 1) => { for (const w of [0, 0.16]) { burst(5200, 0.05, 0.2 * k, 'highpass', w); tone('triangle', 2400, 1700, 0.06, 0.12 * k, w); } };
-export const tick = (tone, burst, k = 1) => tone('square', 990, 990, 0.025, 0.05 * k);
+export const tick = (tone, burst, k = 1) => tone('square', 990, 990, 0.03, 0.08 * k);

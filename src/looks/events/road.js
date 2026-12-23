@@ -101,7 +101,7 @@ export default {
     const tr = race.track, g = v.made('kerbs', 1, () => { const mat = paint({ color: 0xffffff }, 4), g = new THREE.Group(); for (const s of [-1, 1]) g.add(strip(tr, 0, tr.length, s * (tr.hw - 0.9), s * tr.hw, mat, { y: 0.06 })); return g; }), red = ev.data[0] > 0;
     g.children[0].material.color.setHex(red ? (Math.floor(v.time * 6) % 2 ? 0xff1808 : 0xc00800) : 0x20e040);
   } },
-  train: { sting: [659, 523, 659, 523, 659, 523], cues: { bell: dong, whistle, chuff: (tone, burst, k) => burst(480, 0.1, 0.17 * k) }, draw(v, ev, race) {
+  train: { sting: [659, 523, 659, 523, 659, 523], cues: { bell: dong, whistle, chuff: (tone, burst, k) => { burst(950, 0.17, 0.4 * k, 'bandpass'); burst(260, 0.14, 0.3 * k); } }, draw(v, ev, race) {
     const [x, z, yaw] = ev.data, on = (ev.t - TRAIN.wait) * TRAIN.speed, ax = Math.sin(yaw), az = Math.cos(yaw), l = locate(race.track, x, z, -1), side = race.track.hw - 0.6;
     const rails = v.get('rails', makeRails), m = v.get('train', makeTrain); rails.position.set(x, 0, z); rails.rotation.y = yaw;
     m.position.set(x + ax * on, 0.1 + 0.05 * Math.abs(Math.sin(v.time * 26)), z + az * on); m.rotation.y = yaw;

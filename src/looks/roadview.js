@@ -3,13 +3,13 @@
 // and the hands that fetch them back. It only shows what the race says is there.
 import * as THREE from '../../vendor/three.module.min.js';
 import { canvasTex } from './scenery.js';
-import { centreNear } from '../sim/track.js';
+import { centreNear, locate, pointAt } from '../sim/track.js';
 import { FALL_TIME, DEAD_TIME, DROP_PART, OUT_TIME, LIE_PART, BITE_TIME, BITE_LIE, PLASTER_PART, PAT_END, carried } from '../sim/acts.js';
 import { VISIT } from '../sim/events/index.js';
 import { THING } from '../sim/things/index.js';
 import { CHAIN } from '../sim/events/pairs.js';
 import { seesInDark } from '../sim/genes/index.js';
-import { lam, lit, scrap, BOX, DISC } from './build.js';
+import { lam, lit, scrap, BOX } from './build.js';
 import { makeItemBox } from './itembox.js';
 import { makeHand } from './beasts.js';
 import THING_LOOKS from './things/index.js';
@@ -90,10 +90,16 @@ export class RoadView {
       this.scene.add(m); this.bits.push({ m, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: up * (0.5 + Math.random() * 0.8) });
     }
   }
-  // Something spilt, that spreads where it lies and stays there for the rest of the race.
-  // (Each a hair higher than the last, so two that overlap don't flicker.)
+  // Something spilt, that spreads where it lies and stays there for the rest of the race: a ragged splat, no two alike, that
+  // stops at the walls. (Each a hair higher than the last, so two that overlap don't flicker.)
   spill(x, z, colour, r) {
-    const m = new THREE.Mesh(DISC, lit(colour, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const tr = this.race.track, lim = tr.hw + 0.96, outline = [];
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * Math.PI * 2, d = r * (k % 2 ? 0.76 + 0.14 * Math.random() : 0.9 + 0.2 * Math.random()), to = { x: x + d * Math.cos(a), z: z - d * Math.sin(a) }, l = locate(tr, to.x, to.z, -1);
+      const p = Math.abs(l.lat) > lim ? pointAt(tr, l.s, Math.sign(l.lat) * lim) : to;
+      outline.push(new THREE.Vector2(p.x - x, z - p.z));
+    }
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(outline)), lam(colour, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, 0.03 + this.spills.length * 0.002, z); m.scale.setScalar(0.01); m.userData.r = r;
     this.scene.add(m); this.spills.push(m);
   }
@@ -146,7 +152,7 @@ export class RoadView {
       if (b.m.position.y > 0.05) return true;
       this.scene.remove(b.m); return false;
     });
-    for (const p of this.spills) if (p.scale.x < p.userData.r) p.scale.setScalar(Math.min(p.userData.r, p.scale.x + dt * 1.3));
+    for (const p of this.spills) if (p.scale.x < 1) p.scale.setScalar(Math.min(1, p.scale.x + (dt * 1.3) / p.userData.r));
   }
 
   // Every chain, from one worm's neck to the other's.
