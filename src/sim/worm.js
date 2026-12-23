@@ -1,7 +1,8 @@
 // How a worm moves. Every button does the same thing underneath: one "spasm", a lunge of random
 // length in a direction that's only loosely where the worm was aiming. The names and the
 // animations differ; the odds never do.
-import { noGenes, speedOf as geneSpeed } from './genes.js';
+import { noGenes, speedOf as geneSpeed } from './genes/index.js';
+import { noStates, paceOf, stopped } from './states.js';
 
 export const ACTIONS = ['SQUIRM', 'WIGGLE', 'UNDULATE', 'FLOP', 'WRITHE', 'THRASH', 'LURCH', 'SPASM'];
 
@@ -27,31 +28,30 @@ export const TUNE = {
 export function makeWorm(idx, char, human, x, z) {
   return { idx, char, human, x, z, look: 0, aim: 0, action: null, tired: {}, taps: 0, spasm: null, rest: 0, queued: null, count: 0,
     hint: -1, s: 0, prog: 0, lap: 1, rank: idx, finished: false, finishTime: 0,
-    // What's happened to it. Timers count down in seconds: stunned, boosted, starred, shrunk, falling (or dead) and flattened.
-    stun: 0, boost: 0, star: 0, shrunk: 0, fall: 0, flat: 0, slow: 0, // (slow: stuck in glue)
-    shield: 0, spared: 0, giant: 0, // seconds left in a bubble, of grace after it's burst, and as a giant
-    heat: 0, hurts: 0,      // how baked it is (0 to 1), and how many times it's been hurt
+    ...noStates(), // everything that can be the matter with it: states.js
+    fall: 0,                // seconds until it's back, after falling, dying or being bitten
+    dead: false, pit: false, bit: false, // which of those it was: baked to death; a real fall, into nothing (otherwise it just lies off the road); or the wolf
+    lift: 0, out: false,    // how high something is carrying it, and whether it's out of the race for good
+    hurts: 0,               // how many times it's been hurt
     items: 0, item: -1,     // how many items it's had, and the last one
-    dead: false, pit: false, // whether its "fall" is a death by baking, or a real fall into nothing (otherwise it just lies off the road)
-    wolf: 0, howl: 0,       // whether the blood moon has made it a were-wolf-worm, and seconds left of rearing up to change
-    bit: false, safe: 0, patch: 0, // bitten by the wolf (and lying there); seconds before it can be bitten again; how many plasters it wears
-    hold: 0,                // seconds it's being kept still (while the hand does something to it)
-    // Things that stay with a worm through a cup: cut in two (half; second marks the half that was made, twin the other one's number),
-    // money it's been given, and whether it's been branded with a scarlet letter.
-    // (cuts: how many times this piece has been cut, so 1 is half a worm and 3 an eighth. pid names a piece that
-    // was made by a cut, '' for the one that was there from the start; root is that first piece's number, and from
-    // the number of the piece this one was cut off.)
-    half: false, second: false, twin: -1, cuts: 0, pid: '', root: idx, from: -1, money: 0, scarlet: false,
-    chains: [], // the numbers of the worms this one is chained to (a worm can be on several chains)
-    evil: false, // an evil clone (of the worm with the same char)
-    mut: noGenes(), // its mutations: how many of each it has (genes.js)
-    glam: false, knot: 0, fusedTo: -1, wed: -1, // made over; tied in a knot (seconds left); the worm it's been stuck onto; the worm it's married to
-    brolly: 0, sauce: 0, mirror: 0, hic: 0, egg: 0, tow: null, hosed: null, magnet: null, // what items have done to it (items.js)
+    flight: null, tow: null, hosed: null, slide: null, toss: null, // what's moving it about: through the air, on a hook, a hose, ice, or thrown
+    magnet: null,           // the boxes on their way to it
     wet: false, hot: false, // it's raining on it; there's a heatwave
-    nested: 0, // taken to the nest and coming back: 1 spat out by a chick, 2 dropped in with no chicks left to eat it
     undone: 0,              // how far it's gone the wrong way round while Reverse was on
-    lift: 0, out: false };  // how high a bird is carrying it, and whether it's out of the race for good
+    // The rest stays with a worm through a cup (carry.js).
+    // cuts: how many times this piece has been cut, so 1 is half a worm and 3 an eighth. pid names a piece that
+    // was made by a cut, '' for the one that was there from the start; root is that first piece's number, and from
+    // the number of the piece this one was cut off.
+    cuts: 0, pid: '', root: idx, from: -1,
+    evil: false,            // an evil clone (of the worm with the same char)
+    money: 0, scarlet: false, glam: false, // what it's been given; branded with a scarlet letter; made over
+    chains: [],             // the numbers of the worms it's chained to (a worm can be on several chains)
+    wed: -1, fusedTo: -1,   // the worm it's married to; the worm it's been stuck onto
+    mut: noGenes() };       // its mutations: how many of each it has (genes/)
 }
+// Whether it's been cut; and whether it's a spare: a piece cut off a worm, or a clone, with no trimmings of its own.
+export const isPiece = (w) => w.cuts > 0;
+export const isSpare = (w) => !!w.pid;
 
 // A press never does more than ask for the next spasm. While one's under way (or the worm is
 // resting after it) the press is just remembered, so mashing gains nothing beyond four presses a second.
@@ -92,17 +92,14 @@ function startSpasm(w, action, rng, rankFrac) {
   w.count++;
 }
 
-// How far a worm's lunges go just now, as a multiple of normal: items speed it up or shrink it,
-// baking slows it, and a flattened worm barely moves at all.
-export function speedOf(w) {
-  return geneSpeed(w.mut, w.wet, w.hot) * (w.knot > 0 ? 0.35 : 1) * (w.sauce > 0 ? 1.6 : 1) * (w.boost > 0 ? 1.8 : 1) * (w.star > 0 ? 1.5 : 1) * (w.shrunk > 0 ? 0.6 : 1) * (1 - 0.55 * Math.min(1, w.heat)) * (w.flat > 0 ? 0.12 : 1) * (w.slow > 0 ? 0.4 : 1) * (w.giant > 0 ? 1.3 : 1);
-}
+// How far a worm's lunges go just now, as a multiple of normal: what it's made of, and what's happened to it.
+export const speedOf = (w) => geneSpeed(w.mut, w.wet, w.hot) * paceOf(w);
 
 // Moves a worm on by dt. Returns the action if a new spasm started this step (for sound and the HUD).
 export function stepWorm(w, dt, rng, rankFrac) {
   let started = null;
   // Stunned, falling, carried off, gone or finished (and busy celebrating): it does nothing.
-  if (w.stun > 0 || w.fall > 0 || w.lift > 0 || w.out || w.finished || w.wolf > 0 || w.howl > 0 || w.hold > 0) { w.spasm = null; w.queued = null; return null; } // (a wolf goes where the curse takes it)
+  if (w.fall > 0 || w.lift > 0 || w.out || w.finished || stopped(w)) { w.spasm = null; w.queued = null; return null; }
   if (!w.spasm) {
     if (w.rest > 0) w.rest -= dt;
     else if (w.queued) { startSpasm(w, w.queued, rng, rankFrac); started = w.queued; w.queued = null; }

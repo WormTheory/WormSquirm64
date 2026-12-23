@@ -37,13 +37,37 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 - `src/sim/` is the race itself as plain maths, with no three.js: the track, how a worm moves, the computer
   worms, laps and places. It uses its own seeded random numbers, so a race replays exactly from its seed.
-- `src/` is everything you see and touch: scenery (`view.js`), the worm model (`wormview.js`), controls (`input.js`),
-  each player's HUD (`hud.js`), the menus (`menus.js`), sound, and `main.js`, which runs the race and shares out the screen.
+- `src/looks/` is what everything looks like: the worm model, the scenery, and a look for each thing in `src/sim/`.
+- `src/sound/` is the noises and the music, all made up as they're needed; there are no sound files.
+- `src/ui/` is the HUD, the menus, the online screens and the controls.
+- `src/net/` is playing online: how browsers reach each other, rooms, and the messages that show guests the race.
+- `src/play/` is a game being played: setting up a race, cups, the cameras, the spectator's director, the score screen
+  and the medal ceremony. `game.js` there holds what's going on just now; `src/main.js` is the loop that turns it all.
 - `vendor/` holds three.js r160, so the game depends on no other site.
+
+### Adding to it
+
+Events, items, mutations, the things left lying on the road and the states a worm can be in are each a table with one
+entry apiece, and everything else (the debug switches, the odds, what online players are sent, the tests) follows
+from the tables. An entry has two halves with the same key: what it does and what it looks and sounds like.
+
+| To add | what it does | what it looks and sounds like |
+| --- | --- | --- |
+| a random event | `src/sim/events/` (a file for each sort) | `src/looks/events/` |
+| an item | `src/sim/items/list.js` | a noise in `src/sound/items.js` |
+| a mutation | `src/sim/genes/list.js` | `src/looks/genes.js` |
+| something to leave on the road | `src/sim/things/list.js` | `src/looks/things.js` |
+| something that can be the matter with a worm | `src/sim/states.js` | `src/looks/states.js` |
+
+The comment at the top of each table says what can go in an entry. `src/sim/acts.js` has the things that can be done to a
+worm (stun it, throw it, cut it in two, swap it with another) for any of them to use. New entries go on the end of a list,
+because it's their places in it that are sent online, and `PROTO` in `src/net/room.js` goes up by one when a list grows, so that two
+versions of the game never play each other. `node tools/rulestest.mjs` checks that every entry has both its halves
+and runs every one of them.
 
 ## Items, events and music
 
-- **Items** (`src/sim/items.js`). Three rows of boxes sit across each track. A worm that touches one gets an item
+- **Items** (`src/sim/items/`). Three rows of boxes sit across each track. A worm that touches one gets an item
   and uses it that instant: a Wormshroom (faster for a few seconds), a Squirmana Peel (left behind), a Pebble
   (thrown ahead, bounces off walls), a Homing Pebble (goes for the worm in front), a Squirm Star (faster, can't be
   stopped, bowls others over), Lightning (shrinks and slows everyone else), a Mole (goes for the leader), a Glue Pot
@@ -51,7 +75,7 @@ python3 -m http.server 8000   # then open http://localhost:8000
   (one great bound up the road), a Bubble (spares it the next bad thing) or a Giant Grub (huge for a while, and it
   flattens whoever it touches).
   Worms at the back get the better ones.
-- **Random events** (`src/sim/events.js`), switched on in the options: rain washes worms about and sometimes off
+- **Random events** (`src/sim/events/`), switched on in the options: rain washes worms about and sometimes off
   the road; a heatwave bakes them, slowing them and killing some; a bird takes one worm for good (for the rest of
   a cup, or of an online room), and that player watches the nest from then on; a pair of legs walks across and
   flattens whoever is underfoot for five to ten seconds. Under a blood moon one worm turns into a
@@ -78,7 +102,7 @@ python3 -m http.server 8000   # then open http://localhost:8000
 - **The hand.** A worm that falls off is lowered back onto the road by a giant hand, and one that bakes to death
   has a jug of water poured over it. How often events come is a slider in the options.
 - **Wormbow Road** has no walls: a worm that goes over the edge falls and comes back in the middle of the road.
-- **Music** (`src/music.js`) is made up by the game from a seed and a style for each track, so there are no sound files.
+- **Music** (`src/sound/music.js`) is made up by the game from a seed and a style for each track, so there are no sound files.
   A song has an intro and then sections (A, A with more going on, B with new chords and a new tune, A again), played
   by a lead, a second voice in harmony, a bass line, chord stabs, an arpeggio and a drum kit with fills. Each track has
   its own band and feel. The last lap is faster and a semitone higher, and a player in the first three hears an extra
@@ -88,7 +112,7 @@ python3 -m http.server 8000   # then open http://localhost:8000
 ## Gene Splice
 
 The hand injects one worm and it mutates; which mutation is settled when the event is chosen, and the screen says so
-in green terminal type ("> MUTATION DETECTED: LONG"). Mutations (`src/sim/genes.js`) all stack, last through a cup,
+in green terminal type ("> MUTATION DETECTED: LONG"). Mutations (`src/sim/genes/`) all stack, last through a cup,
 are copied to an evil clone and are kept by both pieces of a worm that's cut.
 
 - **Long / Short**: a quarter longer or shorter. **Fat / Narrow**: a quarter fatter or thinner, the same length.
@@ -103,22 +127,22 @@ are copied to an evil clone and are kept by both pieces of a worm that's cut.
 
 ## The newer events, items and mutations
 
-- **Events** (`src/sim/events2.js`, drawn by `src/fxview2.js`): fog, wind, night, low gravity, a lawnmower that
+- **Events** (`src/sim/events/`): fog, wind, night, low gravity, a lawnmower that
   splits what it runs over, a sprinkler, roadworks, a sinkhole that stays, and a spell of everyone going the other way
   round (when it ends, each is put down where its progress says it is); a mole uprising, a chicken, an ant parade for whoever's last, a snail trailing glue, a frog with a long
   tongue, two birds one after the other, and a pace worm nobody may pass; and more calls from the hand: a fisherman's
   cast, a swap meet, a makeover, a tax audit, a knot, an adoption (a baby that trips other worms), a marriage (a chain,
   and points shared), and two worms fused into one. `tools/eventtest.cjs` runs each of them.
-- **Items** (`src/sim/items.js`): a compost heap, a salt shaker, a fishing hook, a leaf umbrella, a decoy worm, a magnet,
+- **Items** (`src/sim/items/`): a compost heap, a salt shaker, a fishing hook, a leaf umbrella, a decoy worm, a magnet,
   a garden hose, a worm whistle, a shovel, a banana bunch, hot sauce, a mirror, hiccups, $1.50 and a mystery egg.
   `tools/itemtest.cjs` uses every item.
-- **Mutations** (`src/sim/genes.js`): twenty more, from gills to photosynthesis; the list in that file says what each does.
+- **Mutations** (`src/sim/genes/`): twenty more, from gills to photosynthesis; the list in that file says what each does.
 
 ## The medal ceremony
 
-A Grand Prix ends on a podium past the finish line (`src/ceremony.js`). The top three dance on it and each says a
+A Grand Prix ends on a podium past the finish line (`src/play/ceremony.js`). The top three dance on it and each says a
 few words, bronze first, typed out on screen to noises in that worm's own voice. Every worm has one loud personality
-(`PERSONAS`: humble, timid, pompous, bubbly, dim, brooding, cocky, bitter; Worm X is mysterious) and a voice to go
+(`src/personas.js`: humble, timid, pompous, bubbly, dim, brooding, cocky, bitter; Worm X is mysterious) and a voice to go
 with it, the same every time. An evil clone is a villain with its original's voice an octave down. A worm nobody has
 written for yet gets a plain voice and plain lines, so a new kind of worm needs only an entry in that list. A medallist the bird ate attends as a ghost. A button
 hurries a speech along. `tools/ceremonytest.cjs` plays a cup through and watches it.
@@ -130,7 +154,7 @@ There is no game server: GitHub Pages only serves files. Players' browsers talk 
 
 - **The host's browser runs the race** and is the only one that decides anything. Guests send their controls
   thirty times a second and show the host's snapshots (twenty a second) a tenth of a second behind
-  (`src/net/mirror.js`). The camera is each player's own, so turning never waits on the network.
+  (`src/net/pack.js` makes them, `src/net/mirror.js` shows them). The camera is each player's own, so turning never waits on the network.
 - **Rooms** (`src/net/room.js`) have a four-letter code. A browser can bring up to four split-screen players,
   and a room holds eight racers; computer worms take the rest. A guest who leaves mid-race is taken over by
   the computer. If the host leaves, the room ends.

@@ -38,7 +38,7 @@ const { chromium } = require('playwright');
   }
   // Item boxes, and a worm that's been given a star, shrunk and then flattened.
   await race(1, 0);
-  await ws(() => { const r = window.__ws.race, w = r.worms[window.__ws.G.players[0].me], b = r.items.boxes[1]; w.x = b.x - 5; w.z = b.z - 1; window.__ws.G.players[0].cam.fx = w.x; window.__ws.G.players[0].cam.fz = w.z; r.worms[0].star = 9; r.worms[1].shrunk = 9; r.worms[2].flat = 9; r.worms[3].stun = 9; r.worms[4].boost = 9; for (const j of [3, 4]) { r.worms[j].x = b.x - 4 + (j - 3) * 3; r.worms[j].z = b.z + 5; } for (let i = 0; i < 3; i++) { r.worms[i].x = b.x - 3 + i * 1.5; r.worms[i].z = b.z + 2; } });
+  await ws(() => { const r = window.__ws.race, w = r.worms[window.__ws.G.players[0].me], b = r.boxes[1]; w.x = b.x - 5; w.z = b.z - 1; window.__ws.G.players[0].cam.fx = w.x; window.__ws.G.players[0].cam.fz = w.z; r.worms[0].star = 9; r.worms[1].shrunk = 9; r.worms[2].flat = 9; r.worms[3].stun = 9; r.worms[4].boost = 9; for (const j of [3, 4]) { r.worms[j].x = b.x - 4 + (j - 3) * 3; r.worms[j].z = b.z + 5; } for (let i = 0; i < 3; i++) { r.worms[i].x = b.x - 3 + i * 1.5; r.worms[i].z = b.z + 2; } });
   await page.waitForTimeout(500); await shot('boxes');
   // Every worm's victory dance: all eight sent over the line, each to its own spot beyond it.
   await race(1, 0);
@@ -61,7 +61,7 @@ const { chromium } = require('playwright');
   await race(1, 4); await ws(() => window.__ws.event('frost')); await page.waitForTimeout(2500); await shot('frost');
   await race(1, 0); await ws(() => window.__ws.event('quake')); await page.waitForTimeout(1200); await shot('quake');
   await race(1, 0);
-  await ws(() => { const r = window.__ws.race, me = r.worms[window.__ws.G.players[0].me]; r.items.ents.push({ type: 'glue', x: me.x, z: me.z + 0.2, vx: 0, vz: 0, owner: -1, grace: 0, life: 9 }); const o = r.worms[0]; o.spring = { t: 0, s0: me.s - 4, lat: -3 }; o.lift = 0.01; });
+  await ws(() => { const r = window.__ws.race, me = r.worms[window.__ws.G.players[0].me]; r.things.push({ type: 'glue', x: me.x, z: me.z + 0.2, vx: 0, vz: 0, owner: -1, grace: 0, life: 9 }); const o = r.worms[0]; o.x = me.x - 3; o.z = me.z; window.__ws.give(0, 'SPRING'); });
   await page.waitForTimeout(450); await shot('glue-spring');
   console.log('glued:', await ws(() => window.__ws.race.worms[window.__ws.G.players[0].me].slow > 0));
   // Hail, the mix-up, and a worm in a bubble beside a giant one.

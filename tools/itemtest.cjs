@@ -14,17 +14,17 @@ const { chromium } = require('playwright');
   await ws(() => window.__ws.quick(1, 0)); await page.waitForTimeout(6000);
   const me = await ws(() => window.__ws.G.players[0].me);
   const run = (secs) => ws((secs) => { const r = window.__ws.race; for (let n = 0; n < secs * 60; n++) r.step(1 / 60); }, secs);
-  await ws(() => { const r = window.__ws.race; r.weather.on = false; r.weather.next = Infinity; r.items.boxes.forEach((b) => { b.t = 1e9; }); window.__ws.G.players[0].cam.pitch = 0.4; });
+  await ws(() => { const r = window.__ws.race; r.weather.on = false; r.weather.next = Infinity; r.boxes.forEach((b) => { b.t = 1e9; }); window.__ws.G.players[0].cam.pitch = 0.4; });
   await run(8);
   // Every item there is, one after another, with the race running in between: nothing should break.
   const count = await ws((me) => { const { race } = window.__ws; let n = 0; for (let k = 0; k < 27; k++) { const mid = race.order[Math.floor(race.order.length / 2)]; window.__ws.give(mid.idx, k); n++; for (let s = 0; s < 90; s++) race.step(1 / 60); } return n; }, me);
   check('all 27 items can be used', count === 27);
-  await ws(() => { const r = window.__ws.race; r.items.ents.length = 0; r.worms.forEach((w) => { w.egg = 0; w.magnet = null; w.hic = 0; w.sauce = 0; w.stun = 0; }); });
+  await ws(() => { const r = window.__ws.race; r.things.length = 0; r.worms.forEach((w) => { w.egg = 0; w.magnet = null; w.hic = 0; w.sauce = 0; w.stun = 0; }); });
   await run(1);
   const one = (item, fn, arg) => ws(([me, item, fn, arg]) => { window.__ws.give(me, item); return null; }, [me, item]);
   // Compost, salt and a decoy are left on the road.
   await one(12); await one(13); await one(16);
-  check('a heap, salt and a decoy are on the road', await ws(() => ['compost', 'salt', 'decoy'].every((t) => window.__ws.race.items.ents.some((e) => e.type === t))));
+  check('a heap, salt and a decoy are on the road', await ws(() => ['compost', 'salt', 'decoy'].every((t) => window.__ws.race.things.some((e) => e.type === t))));
   await page.waitForTimeout(500); await page.screenshot({ path: `${out}/item-left.png` });
   // The umbrella, the mirror, the coupon.
   await one(15); await one(23); await one(25);
@@ -42,7 +42,7 @@ const { chromium } = require('playwright');
   await one(20); await run(1.2);
   check('the shovel took it up the road', await ws((me) => window.__ws.race.worms[me].prog, me) > s0 + 6);
   // The whistle: a bird comes.
-  await ws(() => { window.__ws.race.items.ents.length = 0; }); // (the decoy left earlier would take it in)
+  await ws(() => { window.__ws.race.things.length = 0; }); // (the decoy left earlier would take it in)
   await one(19); await run(0.2);
   check('the whistle brings the bird', await ws(() => window.__ws.race.weather.type) === 'bird');
   console.log('errors:', errs.length ? errs : 'none');

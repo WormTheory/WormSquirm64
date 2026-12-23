@@ -1,7 +1,7 @@
 // The music can't be listened to from a test, so this looks at what the generator writes instead: for each song,
 // how many notes each voice plays, the range of each, how full the busiest step is, and a picture of the tune.
 //   node tools/musiccheck.mjs [song]
-import { compose } from '../src/music.js';
+import { compose } from '../src/sound/music.js';
 
 const names = process.argv[2] ? [process.argv[2]] : ['menu', 'results', 'race0', 'race1', 'race2', 'race3', 'race4', 'race5', 'race6', 'race7'];
 const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], nm = (m) => NOTE[m % 12] + (Math.floor(m / 12) - 1);

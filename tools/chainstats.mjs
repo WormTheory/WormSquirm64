@@ -2,7 +2,7 @@
 //   node tools/chainstats.mjs
 import { Race } from '../src/sim/race.js';
 import { TRACKS } from '../src/sim/track.js';
-import { begin } from '../src/sim/events.js';
+import { begin } from '../src/sim/events/index.js';
 let bad = 0, tot = 0, unfinished = 0, apartDance = [];
 for (let seed = 1; seed <= 12; seed++) {
   const r = new Race({ trackDef: TRACKS[seed % 8], seed, racers: [0,1,2,3,4,5,6,7].map((char) => ({ char, human: false })), events: false });

@@ -8,11 +8,11 @@
 //                   in {p: [[look, [action numbers]], ...]}        (controls, one entry per player it brought)
 //   host -> guests  room {room}                                    (the whole lobby state, whenever it changes)
 //                   deny {why}
-//                   start {track, racers: [{char, human}], seats, seatIdx: [worm number for each seat], chicks}
-//                   s {c, st, w}                                   (a snapshot of the race; see net/mirror.js)
+//                   start {track, racers: [{char, human, ...}] (sim/carry.js), seats, seatIdx: [worm number for each seat], chicks}
+//                   s {c, st, w, ...}                              (the state of the race; see pack.js)
 import { TRACKS } from '../sim/track.js';
 
-export const PROTO = 17, MAX_RACERS = 8;
+export const PROTO = 18, MAX_RACERS = 8;
 export const LOBBY = 'open-games-v' + PROTO; // (a new protocol gets its own list, so nobody's shown a game they can't join)
 
 // A room code: four letters, no look-alikes.
@@ -80,7 +80,7 @@ export class Room {
       else if (m.t === 'in' && Array.isArray(m.p)) this.cb.onInput(p, m.p);
     } else if (m.t === 'room' && (!this.hostPeer || p === this.hostPeer)) {
       const room = cleanRoom(m.room);
-      if (!room) return;
+      if (!room || room.code !== this.code) return;
       clearTimeout(this.waiting);
       this.hostPeer = p; this.state = room;
       this.cb.onRoom();

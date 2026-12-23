@@ -21,7 +21,8 @@ const { chromium } = require('playwright');
   await key('Enter'); await page.waitForTimeout(5600);
   const me = await ws(() => window.__ws.G.players[0].me);
   // Let them spread out, then chain: the player's worm and whoever's nearest are likely too far apart by now.
-  await ws(() => { const r = window.__ws.race; while (r.clock < 14) r.step(1 / 60); r.weather.type = 'none'; r.weather.omen = { kind: 'chain', idx: window.__ws.G.players[0].me }; r.weather.on = true; r.weather.next = 0.05; r.weather.may = ['chain']; });
+  // (No item boxes: a whistle out of one would have the bird take the pair of them.)
+  await ws(() => { const r = window.__ws.race; r.boxes.forEach((b) => { b.t = 1e9; }); while (r.clock < 14) r.step(1 / 60); r.weather.type = 'none'; r.weather.omen = { kind: 'chain', idx: window.__ws.G.players[0].me }; r.weather.on = true; r.weather.next = 0.05; r.weather.may = ['chain']; });
   await page.waitForFunction(() => window.__ws.race.weather.type === 'chain', null, { timeout: 5000 });
   const far = await ws(() => window.__ws.race.weather.chain.far);
   console.log('carried:', far);

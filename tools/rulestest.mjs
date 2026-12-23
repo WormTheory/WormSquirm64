@@ -2,10 +2,20 @@
 // Each check sets up a small race, puts something in it, runs it on for a while and looks at what happened.
 import { Race, STEP, bodyOf } from '../src/sim/race.js';
 import { TRACKS, locate, pointAt } from '../src/sim/track.js';
-import { begin, fling, cutWorm, clearEvent, drop } from '../src/sim/events.js';
-import { give, swapPlaces, ITEMS } from '../src/sim/items.js';
-import { GENE, GENES, addGene } from '../src/sim/genes.js';
-import { MirrorRace, snapshot } from '../src/net/mirror.js';
+import { begin, clearEvent, EVENTS } from '../src/sim/events/index.js';
+import { fling, fly, cutWorm, drop, swapPlaces, leave } from '../src/sim/acts.js';
+import { give, ITEMS, ITEM_NAMES } from '../src/sim/items/index.js';
+import { MUTATIONS, GENE, GENES, GENE_NAMES, addGene } from '../src/sim/genes/index.js';
+import { STATES } from '../src/sim/states.js';
+import { THINGS } from '../src/sim/things/index.js';
+import { Carry, keyOf } from '../src/sim/carry.js';
+import { EVENT_LOOKS } from '../src/looks/events/index.js';
+import GENE_LOOKS from '../src/looks/genes.js';
+import THING_LOOKS from '../src/looks/things.js';
+import { STATE_LOOKS } from '../src/looks/states.js';
+import { ITEM_SOUNDS } from '../src/sound/items.js';
+import { MirrorRace } from '../src/net/mirror.js';
+import { snapshot } from '../src/net/pack.js';
 
 let failed = 0;
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log((ok ? 'ok    ' : 'FAIL  ') + name + (ok || more === '' ? '' : '  (' + more + ')')); };
@@ -26,6 +36,21 @@ const item = (r, w, name) => give(r, w, ITEMS.indexOf(name));
 const outBy = (r, w) => { const L = r.track.length, d = w.prog - locate(r.track, w.x, w.z, -1).s; return Math.abs(d - Math.round(d / L) * L); };
 const has = (list, type) => list.some((e) => e.type === type);
 
+// ---- the tables: every entry has a name, a look and a sound, and no look is left without an entry
+{
+  const none = (list) => list.length === 0, twice = (l) => l.filter((k, i) => l.indexOf(k) !== i), keys = EVENTS.map((d) => d.key), all = (what, list) => check(what, none(list), list.join(', '));
+  all('no two entries of a table share a key', [keys, ITEMS, GENES, THINGS].flatMap(twice));
+  all('every event has a name for its switch and words for the banner', EVENTS.filter((d) => !d.name || !d.banner).map((d) => d.key));
+  all('no two events have the same name', twice(EVENTS.map((d) => d.name)));
+  all('every event has a look, and notes to start with', keys.filter((k) => !EVENT_LOOKS[k] || !EVENT_LOOKS[k].sting));
+  all('every visit from the hand has something for it to hold', EVENTS.filter((d) => d.visit && !(EVENT_LOOKS[d.key] || {}).held).map((d) => d.key));
+  all('every item has a name, and a noise of its own', ITEMS.filter((k, i) => !ITEM_NAMES[i] || (k !== 'ZAP' && !ITEM_SOUNDS[k]))); // (lightning's noise comes from the lightning)
+  all('every mutation has a name, and shows on the worm', MUTATIONS.filter((g) => !g.name || !(GENE_LOOKS[g.key] || g.length || g.girth)).map((g) => g.key));
+  all('everything that can be left on the road can be seen', THINGS.filter((k) => !THING_LOOKS[k]));
+  all('no look, or noise, is for something that isn\'t there', [[EVENT_LOOKS, keys], [GENE_LOOKS, GENES], [THING_LOOKS, THINGS], [STATE_LOOKS, Object.keys(STATES)], [ITEM_SOUNDS, ITEMS]].flatMap(([looks, l]) => Object.keys(looks).filter((k) => !l.includes(k))));
+  all('whatever shows on a worm is told to guests', Object.keys(STATE_LOOKS).filter((k) => !STATES[k].tell));
+}
+
 // ---- being sent somewhere else
 for (const track of [0, WORMBOW]) {
   const r = make(2, { track }), w = r.worms[0], s = w.s, prog = w.prog, name = TRACKS[track].name;
@@ -40,13 +65,13 @@ for (const track of [0, WORMBOW]) {
 }
 {
   const r = make(2, { gap: 40 }), [a, b] = r.worms;
-  b.spring = { t: 0, s0: b.s, lat: 0 }; b.lift = 0.01;
+  fly(r, b, 13, { secs: 0.9, high: 4.6 });
   const at = [a.x, a.z]; swapPlaces(r, a, b); run(r, 1.5);
   check('a worm changing places in mid-spring stays where it is put', Math.hypot(b.x - at[0], b.z - at[1]) < 1.5);
 }
 {
   const r = make(1), w = r.worms[0];
-  r.holes = [{ x: w.x, z: w.z, r: 2, to: 2.3 }]; run(r, 3);
+  leave(r, 'hole', w.x, w.z, { r: 2, to: 2.3 }); run(r, 3);
   check('a worm put back past a sinkhole is where its progress says', !(w.fall > 0) && outBy(r, w) < 0.5, outBy(r, w).toFixed(1));
 }
 
@@ -62,14 +87,14 @@ for (const [what, go] of [['a giant', (r, a, b) => { b.giant = 5; }], ['a star',
 {
   const r = make(4), ev = r.weather;
   item(r, r.worms[2], 'DECOY'); start(r, 'birds2');
-  check('an early bird that takes a decoy instead leaves nothing behind', ev.type === 'none' && !ev.again && !ev.title);
-  start(r, 'rain'); check("and the rain after it isn't called an early bird", ev.type === 'rain' && !ev.title && !ev.again);
+  check('an early bird that takes a decoy instead leaves nothing behind', ev.type === 'none' && !ev.parts.length && !ev.title);
+  start(r, 'rain'); check("and the rain after it isn't called an early bird", ev.type === 'rain' && !ev.title && !ev.parts.length);
 }
 {
   const r = make(4), ev = r.weather;
-  start(r, 'birds2'); check('an early bird has its name and another bird to come', ev.type === 'bird' && ev.title === 'birds2' && ev.again);
+  start(r, 'birds2'); check('an early bird has its name and another bird to come', ev.type === 'bird' && ev.title === 'birds2' && ev.parts.length === 1);
   const seen = run(r, 13); check('and it takes two worms', seen.filter((e) => e.type === 'eaten').length === 2, seen.filter((e) => e.type === 'eaten').length);
-  check('and then its name is gone', ev.type === 'none' && !ev.title && !ev.again);
+  check('and then its name is gone', ev.type === 'none' && !ev.title && !ev.parts.length);
 }
 {
   let n = 0;
@@ -78,8 +103,8 @@ for (const [what, go] of [['a giant', (r, a, b) => { b.giant = 5; }], ['a star',
 }
 {
   const r = make(1), ev = r.weather;
-  start(r, 'ants'); check("an ant parade with nobody to carry leaves nothing behind", ev.type === 'none' && ev.data === null);
-  clearEvent(ev); start(r, 'hail'); run(r, 1); check('and the hail after it is sent to guests', snapshot(r).ev.length > 2);
+  start(r, 'ants'); check("an ant parade with nobody to carry leaves nothing behind", ev.type === 'none' && !ev.data);
+  clearEvent(ev); start(r, 'hail'); run(r, 1); check('and the hail after it is sent to guests', snapshot(r).ev.length > 4);
 }
 
 // ---- the bird
@@ -100,7 +125,7 @@ for (const [what, go] of [['a giant', (r, a, b) => { b.giant = 5; }], ['a star',
 {
   const r = make(3), w = r.worms[1], s = w.s;
   start(r, 'fisher', 1); run(r, 1); drop(r, w, 'fall'); run(r, 1.2);
-  check('the hand leaves a worm that fell off before it got there', !w.spin && w.lift === 0 && Math.abs(w.s - s) < 1);
+  check('the hand leaves a worm that fell off before it got there', !w.flight && w.lift === 0 && Math.abs(w.s - s) < 1);
 }
 {
   const r = make(3), w = r.worms[1];
@@ -112,12 +137,12 @@ for (const [what, go] of [['a giant', (r, a, b) => { b.giant = 5; }], ['a star',
   Object.assign(w, { magnet: { n: 3, t: 0.7 }, egg: 4, shield: 9, wed: 1, money: 30, hosed: { side: 1, t: 2 }, scarlet: true, patch: 3 });
   cutWorm(r, w); const t = r.worms[2];
   check("a cut-off piece doesn't share what was happening to its worm", !t.magnet && !t.egg && !t.shield && !t.hosed && t.wed < 0);
-  check('but does share its money and what it wore', t.money === 15 && w.money === 15 && t.patch + w.patch === 3 && t.half && t.cuts === 1 && !!t.ai);
+  check('but does share its money and what it wore', t.money === 15 && w.money === 15 && t.patch + w.patch === 3 && t.cuts === 1 && !!t.ai);
 }
 {
   const r = make(2), w = r.worms[0];
   w.mut[GENE.regen] = 1; cutWorm(r, w);
-  check('a piece that grows back is a whole worm', r.worms[2].cuts === 0 && r.worms[2].half === false && r.worms[0].half === true);
+  check('a piece that grows back is a whole worm', r.worms[2].cuts === 0 && r.worms[0].cuts === 1);
 }
 
 // ---- mutations
@@ -127,7 +152,6 @@ for (const [what, go] of [['a giant', (r, a, b) => { b.giant = 5; }], ['a star',
   start(r, 'fused', 0); run(r, 3);
   check('no worm has more than nine of anything', w.mut[GENE.head] === 9 && w.mut[GENE.long] === 9);
   addGene(w.mut, GENE.fur, -2); check('nor fewer than none', w.mut[GENE.fur] === 0);
-  check('and its mutations are sent as one digit each', snapshot(r).m[0].length === GENES.length);
 }
 {
   const r = make(4), ev = r.weather;
@@ -148,8 +172,8 @@ for (const [what, go] of [['a giant', (r, a, b) => { b.giant = 5; }], ['a star',
 {
   const r = make(2), w = r.worms[0];
   item(r, w, 'HOMING'); run(r, 5);
-  check("the leader's homing pebble runs on up the road", r.items.ents.some((e) => e.type === 'homing'));
-  run(r, 5); check('until its time is up', !r.items.ents.some((e) => e.type === 'homing'));
+  check("the leader's homing pebble runs on up the road", r.things.some((e) => e.type === 'homing'));
+  run(r, 5); check('until its time is up', !r.things.some((e) => e.type === 'homing'));
 }
 
 // ---- weather
@@ -168,9 +192,9 @@ for (const [what, go] of [['a giant', (r, a, b) => { b.giant = 5; }], ['a star',
 }
 for (const track of [0, WORMBOW]) {
   const r = make(8, { track, ai: true, seed: 11 });
-  run(r, 25); start(r, 'reverse'); run(r, 9.9);
-  const before = r.worms.filter((w) => !w.out).sort((a, b) => b.prog - a.prog).map((w) => w.idx).join(), back = Math.max(...r.worms.map((w) => w.undone));
-  let after = ''; run(r, 0.2, () => { if (r.weather.type === 'none' && !after) after = [...r.worms].sort((a, b) => b.prog - a.prog).map((w) => w.idx).join(); });
+  run(r, 25); start(r, 'reverse');
+  const places = () => [...r.worms].sort((a, b) => b.prog - a.prog).map((w) => w.idx).join();
+  let before = '', after = '', back = 0; run(r, 10.1, () => { if (r.weather.type === 'reverse') { before = places(); back = Math.max(...r.worms.map((w) => w.undone)); } else if (!after) after = places(); });
   run(r, 3);
   check(`${TRACKS[track].name}: Reverse ends with everyone in the place they had`, back > 10 && before === after, `${before} then ${after}`);
   check(`${TRACKS[track].name}: and where their progress says they are`, r.worms.every((w) => w.lift > 0 || w.fall > 0 || outBy(r, w) < 1), r.worms.map((w) => outBy(r, w).toFixed(1)).join(' '));
@@ -181,7 +205,7 @@ for (const track of [0, WORMBOW]) {
 
 // ---- what guests are told
 const guest = (r, racers) => { const g = new MirrorRace({ trackDef: r.track.def, racers: racers || r.worms.map((w) => ({ char: w.char, human: w.human })) }); return g; };
-const follow = (r, g, secs, each) => { const seen = []; for (let i = 0; i < Math.round(secs / STEP); i++) { r.step(STEP); r.events.length = 0; if (i % 3 === 0) g.onSnap(JSON.parse(JSON.stringify(snapshot(r)))); g.step(STEP); seen.push(...g.events); g.events.length = 0; if (each) each(g); } return seen; };
+const follow = (r, g, secs, each) => { const seen = []; let said = []; for (let i = 0; i < Math.round(secs / STEP); i++) { r.step(STEP); said.push(...r.events); r.events.length = 0; if (i % 3 === 0) { g.onSnap(JSON.parse(JSON.stringify(snapshot(r, said)))); said = []; } g.step(STEP); seen.push(...g.events); g.events.length = 0; if (each) each(g); } return seen; };
 {
   const r = make(8), g = guest(r);
   start(r, 'fused', 3); follow(r, g, 3); const i = r.worms.findIndex((w) => w.fusedTo === 3);
@@ -203,6 +227,81 @@ const follow = (r, g, secs, each) => { const seen = []; for (let i = 0; i < Math
   const r = make(3), g = guest(r); start(r, 'frog'); r.weather.frog.wait = 0.2;
   { const d = r.weather.data, l = locate(r.track, d[0], d[1], -1); put(r, r.worms[1], l.s, Math.sign(l.lat) * 4); }
   const seen = follow(r, g, 3); check("a guest hears the frog's tongue", has(seen, 'tongue'));
+}
+{
+  // Whatever's true of a worm is true of it on a guest's screen, for everything that's told.
+  const r = make(4), g = guest(r), w = r.worms[2], told = Object.keys(STATES).filter((k) => STATES[k].tell);
+  for (const k of told) w[k] = k === 'heat' ? 0.5 : 3;
+  Object.assign(w, { money: 31.5, scarlet: true, glam: true, wed: 0, chains: [0] }); Object.assign(r.worms[0], { wed: 2, chains: [2] }); addGene(w.mut, GENE.wings, 2); addGene(w.mut, GENES.length - 1);
+  r.weather.type = 'heat'; r.weather.len = 9; const s = snapshot(r); clearEvent(r.weather); // (heat, or it would cool)
+  g.onSnap(JSON.parse(JSON.stringify(s))); g.onSnap(JSON.parse(JSON.stringify({ ...s, c: s.c + 0.05 }))); g.step(STEP);
+  const v = g.worms[2], wrong = told.filter((k) => (STATES[k].tell === 'n' ? v[k] !== w[k] : !(v[k] > 0)));
+  check('a guest knows everything that can be the matter with a worm', !wrong.length, wrong.join(' '));
+  check('and its money, its letter, its makeover, its mutations and its ties', v.money === 31.5 && v.scarlet && v.glam && v.wed === 0 && g.worms[0].wed === 2 && v.chains.join() === '0' && v.mut.join() === w.mut.join());
+}
+{
+  // Nonsense from somebody else's browser is dropped, not drawn.
+  const r = make(3), g = guest(r), ok = JSON.parse(JSON.stringify(snapshot(r)));
+  let threw = '';
+  for (const bad of [null, {}, { ...ok, w: 'x' }, { ...ok, w: ok.w.map((n, i) => (i === 14 ? '30' : n)) }, { ...ok, w: ok.w.slice(1) }, { ...ok, e: [1, 2] }, { ...ok, ev: [99, 0, 0, 99] }, { ...ok, x: [[1]] }, { ...ok, r: [null, { type: 'hit', idx: 99 }, { type: 3 }, { type: 'event', kind: '__proto__' }] }, { ...ok, on: [9, 9, 9] }, { ...ok, m: [0, 999, 1] }]) {
+    try { g.onSnap(bad); g.step(STEP); } catch (e) { threw = e.message; }
+  }
+  check('nonsense in a message does a guest no harm', !threw && g.events.every((e) => e.type !== 'hit' && e.kind !== '__proto__') && g.worms.every((w) => typeof w.money === 'number'), threw);
+}
+
+// ---- from race to race
+{
+  const r = make(4), [a, b, c, d] = r.worms, carry = new Carry();
+  Object.assign(a, { money: 12.5, scarlet: true, patch: 2, chains: [1] }); b.chains = [0]; addGene(a.mut, GENE.fur, 3); c.out = true;
+  cutWorm(r, d); Object.assign(d, { wed: 0 }); a.wed = 3; r.chicks = 2; carry.note(r);
+  const next = make(0, { racers: carry.dress([{ char: 3, human: false }, { char: 0, human: true }, { char: 1, human: false }, { char: 2, human: false }]) }), by = (k) => next.worms.find((w) => keyOf(w) === k), A = by('0'), D = by('3');
+  check('everything a worm has goes with it to the next race', A.money === 12.5 && A.scarlet && A.patch === 2 && A.mut[GENE.fur] === 3 && A.human && carry.chicks === 2);
+  check('and so do the worms it was tied to, wherever they are on the grid', A.chains.join() === String(by('1').idx) && A.wed === D.idx && D.wed === A.idx);
+  check('one that was cut is still in two, and one that was eaten is still gone', D.cuts === 1 && next.worms.length === 5 && by('3b1').cuts === 1 && !by('3b1').human && by('2').out && carry.has(by('2'), 'eaten'));
+}
+
+// ---- every event, item, mutation and thing there is, on a road with walls and one without
+const twice = (list) => list.filter((k, i) => list.indexOf(k) !== i);
+check('no two events, items, mutations or things have the same name in the code', !twice(EVENTS.map((e) => e.key)).length && !twice(ITEMS).length && !twice(GENES).length && !twice(THINGS).length);
+check('every event has a switch and a banner', EVENTS.every((e) => e.name && e.banner && e.banner === e.banner.toUpperCase()) && !twice(EVENTS.map((e) => e.name)).length, EVENTS.filter((e) => !e.banner).map((e) => e.key).join());
+const fine = (r) => r.worms.every((w) => ['x', 'z', 's', 'prog', 'lift', 'fall', 'money'].every((k) => Number.isFinite(w[k]))) && r.things.every((t) => Number.isFinite(t.x) && Number.isFinite(t.z));
+{
+  const wrong = [], idle = [];
+  for (const { key } of EVENTS) for (const track of [0, WORMBOW]) {
+    try {
+      const r = make(8, { track, ai: true, seed: 5 }), g = guest(r);
+      run(r, 9); r.things = []; r.worms[2].money = 20; let secs = 0, seen = false;
+      if (key === 'divorce') { r.worms[0].chains = [1]; r.worms[1].chains = [0]; r.worms[0].wed = 1; r.worms[1].wed = 0; }
+      if (key === 'seance') r.worms[5].out = r.worms[6].out = true;
+      if (start(r, key) === 'none') { idle.push(key); continue; }
+      while (r.weather.type !== 'none' && secs < 60) { follow(r, g, 0.5, () => { seen = seen || g.weather.type !== 'none'; }); secs += 0.5; if (!fine(r) || !fine(g)) throw new Error('a worm is nowhere'); }
+      if (secs >= 60) throw new Error('never ends');
+      if (!seen) throw new Error('guests are not told');
+      run(r, 6); const lost = r.weather.type !== 'none' ? [] : r.worms.filter((w) => !w.out && (w.lift > 0 && !w.flight || (!(w.fall > 0) && !w.finished && Math.abs(locate(r.track, w.x, w.z, -1).lat) > r.track.hw + 3)));
+      if (lost.length) throw new Error('left ' + lost.map((w) => w.idx).join() + ' off the road');
+      if (!fine(r)) throw new Error('a worm is nowhere');
+    } catch (e) { wrong.push(`${key} on ${TRACKS[track].name}: ${e.message}`); }
+  }
+  check(`all ${EVENTS.length} events run to the end and leave everyone on the road`, !wrong.length, wrong.join('; '));
+  check('and all of them can happen', !idle.length, idle.join());
+}
+{
+  const wrong = [];
+  for (const [i, key] of ITEMS.entries()) for (const track of [0, WORMBOW]) {
+    try {
+      const r = make(8, { track, ai: true, seed: 9 }), g = guest(r);
+      run(r, 12); for (const w of r.worms) if (w.rank % 3 === 1) give(r, w, i);
+      follow(r, g, 12, () => { if (!fine(r) || !fine(g)) throw new Error('a worm is nowhere'); });
+    } catch (e) { wrong.push(`${key}: ${e.message}`); }
+  }
+  check(`all ${ITEMS.length} items can be used`, !wrong.length, wrong.join('; '));
+}
+{
+  const wrong = [];
+  for (const [i, key] of GENES.entries()) {
+    try { const r = make(8, { ai: true, seed: 3, events: true }); r.weather.next = 8; for (const w of r.worms) if (w.idx % 2) addGene(w.mut, i, 2); run(r, 40, () => { if (!fine(r)) throw new Error('a worm is nowhere'); }); } catch (e) { wrong.push(`${key}: ${e.message}`); }
+  }
+  check(`all ${GENES.length} mutations can be raced with`, !wrong.length && GENE_NAMES.every((n) => n && n === n.toUpperCase()), wrong.join('; '));
 }
 console.log(failed ? `${failed} failed` : 'all good');
 process.exit(failed ? 1 : 0);

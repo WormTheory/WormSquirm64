@@ -47,7 +47,7 @@ const { chromium } = require('playwright');
   const table = await page.locator('.panel table').innerText();
   check('the score screen names the evil clone', table.includes('Evil '));
   await key('Enter'); await page.waitForTimeout(900);
-  check('next race: the clone again, still long, still the computer\'s; the halves still long', await ws(() => { const r = window.__ws.race, e = r.worms.filter((w) => w.evil); return e.length === 1 && e[0].mut[0] === 2 && !e[0].human && e[0].root === e[0].idx && r.worms.filter((w) => w.half && w.mut[0] === 2).length === 2 && r.worms.length === 10; }));
+  check('next race: the clone again, still long, still the computer\'s; the halves still long', await ws(() => { const r = window.__ws.race, e = r.worms.filter((w) => w.evil); return e.length === 1 && e[0].mut[0] === 2 && !e[0].human && e[0].root === e[0].idx && r.worms.filter((w) => w.cuts > 0 && w.mut[0] === 2).length === 2 && r.worms.length === 10; }));
   console.log('errors:', errs.length ? errs : 'none');
   await browser.close();
   process.exit(fails.length || errs.length ? 1 : 0);
