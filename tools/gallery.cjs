@@ -1,0 +1,65 @@
+// Photographs everything there is, so that somebody can look at it: every random event as a player sees it, and from the side
+// of the road (each twice, at different moments), every state a worm can be in, every mutation and every item, close to.
+//   node tools/gallery.cjs <url> <folder> [what: events, states, genes, items (all of them)] [names, or 1/3 for the first of three shares]
+const { chromium } = require('playwright');
+
+// When to take an event's pictures, in seconds from its start, if not at the usual times; and anything to be done first.
+const AT = { storm: [1.3, 4.2], meteor: [2.4, 3.35], hats: [3, 8], balloons: [1.5, 3.5], disco: [1.2, 5.3], snowball: [2, 6], lights: [1, 3.6], train: [2.5, 3.6], conveyor: [1, 3], snakes: [1, 4], toll: [2, 5], plug: [1.5, 4], cash: [1.5, 3.4], shells: [0.6, 2.3], wires: [1, 4], claw: [1.3, 3], cocoon: [2, 4.3], divorce: [1.5, 2.2], cat: [1.5, 2.1], shark: [2, 3.6], fetch: [0.8, 3], bees: [1, 5], ufo: [1.8, 5], seance: [2.5, 6], clowns: [2, 4.5], bus: [1.5, 4], crown: [1.5, 4.5], strike: [1, 3], identity: [1, 4], slots: [1.2, 4.3], elastic: [1.5, 3.2], rewind: [0.8, 1.8], fastfwd: [1, 3], flip: [0.5, 3], advert: [1, 4], budget: [1, 4], tilt: [1, 3], tips: [1, 2.6], birds2: [1, 2], arrest: [1.5, 3], marry: [1.5, 4], chain: [1.5, 4] };
+const FIRST = {
+  divorce: (r, me) => { const o = r.worms[(me + 3) % 8]; r.worms[me].chains = [o.idx]; o.chains = [me]; r.worms[me].wed = o.idx; o.wed = me; },
+  seance: (r, me) => { for (const i of [0, 1, 2]) if (i !== me) r.worms[i].out = true; },
+  arrest: (r, me) => { r.worms[me].money = 0; }, elastic: () => {},
+};
+const LAST = ['crown', 'bus']; // (events that come for whoever's at the back)
+
+(async () => {
+  const [url, out, what, ...names] = process.argv.slice(2);
+  const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 640, height: 400 } }), errs = [];
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  page.on('pageerror', (e) => errs.push(e.message));
+  const ws = (fn, arg) => page.evaluate(fn, arg), drawn = () => ws(() => new Promise((ok) => { let n = 4; const f = () => (n-- ? requestAnimationFrame(f) : ok()); f(); }));
+  await page.goto(url); await page.waitForTimeout(700);
+  // (A race of eight that's been going a while, stopped, with the player in front, or at the back.)
+  const race = async (secs, back) => {
+    await ws(() => { window.__ws.quick(1, 0); window.__ws.game.phase = 'paused'; });
+    return ws(([secs, back]) => {
+      const { race: r, G, turn } = window.__ws, me = G.players[0].me; r.weather.on = false; r.weather.next = Infinity;
+      for (const w of r.worms) if (w.idx !== me) w.lazy = 1;
+      const A = ['SQUIRM', 'WIGGLE', 'UNDULATE', 'FLOP'], fwd = () => { const w = r.worms[me], t = r.track; let b = 0, d = 1e9; for (let i = 0; i < t.N; i++) { const e = (t.px[i] - w.x) ** 2 + (t.pz[i] - w.z) ** 2; if (e < d) { d = e; b = i; } } return Math.atan2(t.tx[b], t.tz[b]); };
+      window.__fwd = fwd; window.__go = (s) => { for (let k = 0; k < s * 10; k++) { r.setAim(me, fwd()); r.press(me, A[k % 4]); turn(0.1); } };
+      window.__go(secs); r.boxes.forEach((b) => { b.t = 1e9; }); r.things = [];
+      const o = back ? r.order.filter((w) => !w.out).pop() : r.order[0], w = r.worms[me];
+      if (o !== w) for (const k of ['x', 'z', 's', 'hint', 'prog', 'lap']) { const t = o[k]; o[k] = w[k]; w[k] = t; }
+      const p = G.players[0]; p.cam.yaw = fwd(); p.cam.fx = w.x; p.cam.fz = w.z; p.cam.pitch = 0.4;
+      return { me, events: Object.keys(window.__events || {}) };
+    }, [secs, back]);
+  };
+  const shoot = async (name) => { await ws(() => { const p = window.__ws.G.players[0], w = window.__ws.race.worms[p.me]; p.cam.fx = w.x; p.cam.fz = w.z; if (!p.side) p.cam.yaw = window.__fwd(); }); await drawn(); await page.screenshot({ path: `${out}/${name}.png` }); };
+  // From beside the road: at whatever the event has put there, if it has, or else at the player's worm.
+  const aside = (on) => ws((on) => {
+    const { G, race: r } = window.__ws, p = G.players[0], cam = p.camera, up = Object.getPrototypeOf(Object.getPrototypeOf(cam)).updateMatrixWorld;
+    if (!on) { delete cam.updateMatrixWorld; p.hud.update = p.wasHud || p.hud.update; return; }
+    const d = r.weather.data || [], me = r.worms[p.me], there = d.length >= 2 && !Number.isInteger(d[0]) && Math.hypot(d[0] - me.x, d[1] - me.z) < 90, [x, z] = there ? d : [me.x, me.z], a = window.__fwd() + 2.1;
+    p.wasHud = p.hud.update; p.hud.update = () => {};
+    cam.updateMatrixWorld = function (f) { this.up.set(0, 1, 0); this.position.set(x + Math.sin(a) * 12, 5.5, z + Math.cos(a) * 12); this.lookAt(x, 1.6, z); return up.call(this, f); };
+  }, on);
+  const lists = await ws(() => window.__ws.lists), share = names[0] && /^\d+\/\d+$/.test(names[0]) ? names[0].split('/').map(Number) : null;
+  const wanted = (list) => (share ? list.filter((_, i) => i % share[1] === share[0] - 1) : names.length ? list.filter((k) => names.includes(k)) : list);
+  if (!what || what === 'events') for (const kind of wanted(lists.events)) {
+    const { me } = await race(9, LAST.includes(kind)), times = AT[kind] || [1.5, 3.2];
+    if (FIRST[kind]) await page.evaluate(`(${FIRST[kind]})(window.__ws.race, ${me})`);
+    const got = await ws(([kind, me]) => window.__ws.event(kind, me), [kind, me]);
+    if (got === 'none') { console.log(kind, 'did not start'); continue; }
+    let t = 0;
+    for (const [k, at] of times.entries()) { await ws(([s, k]) => { window.__go(s); if (k) window.__ws.G.players[0].hud.bannerT = 0; }, [at - t, k]); t = at; await shoot(`ev-${kind}-${k + 1}`); await aside(true); await drawn(); await page.screenshot({ path: `${out}/ev-${kind}-${k + 1}w.png` }); await aside(false); }
+  }
+  // Close to, from the side: a worm in each state, with each mutation, and just after using each item.
+  // (Without the words round the edge, unless there's something on the picture itself to see.)
+  const close = (k, words) => ws(([back, words]) => { const { G } = window.__ws, p = G.players[0]; p.side = true; p.back = back; p.cam.yaw = window.__fwd() + 2.3; p.cam.pitch = 0.3; if (!words) p.hud.update = () => {}; }, [k, words]);
+  if (!what || what === 'states') for (const key of wanted(lists.states)) { const { me } = await race(5.5); await close(5.2, ['asleep', 'splat', 'hid'].includes(key)); await ws(([key, me]) => { const w = window.__ws.race.worms[me]; w[key] = key === 'hats' ? 41253 : key === 'heat' ? 0.9 : key === 'patch' ? 4 : 5; if (key === 'balloon') { w.lift = 2; } }, [key, me]); await shoot('st-' + key); }
+  if (!what || what === 'genes') for (const key of wanted(lists.genes)) { const { me } = await race(5.5); await close(5.2); await ws(([i, me]) => { window.__ws.race.worms[me].mut[i] = 1; }, [lists.genes.indexOf(key), me]); await shoot('ge-' + key); }
+  if (!what || what === 'items') for (const key of wanted(lists.items)) { const { me } = await race(9); await ws(([key, me]) => { window.__ws.race.worms[me].money = 3; window.__ws.give(me, key); window.__ws.G.players[0].back = 9; window.__go(0.7); }, [key, me]); await shoot('it-' + key); }
+  console.log('errors:', errs.length ? [...new Set(errs)].slice(0, 6) : 'none');
+  await browser.close();
+  process.exit(errs.length ? 1 : 0);
+})();

@@ -1,8 +1,8 @@
 // Checks the race's own rules, one at a time and with nothing to draw: node tools/rulestest.mjs
 // Each check sets up a small race, puts something in it, runs it on for a while and looks at what happened.
-import { Race, STEP, bodyOf } from '../src/sim/race.js';
+import { STEP, bodyOf } from '../src/sim/race.js';
 import { TRACKS, locate, pointAt } from '../src/sim/track.js';
-import { begin, clearEvent, EVENTS } from '../src/sim/events/index.js';
+import { clearEvent, EVENTS } from '../src/sim/events/index.js';
 import { fling, fly, cutWorm, drop, swapPlaces, leave } from '../src/sim/acts.js';
 import { give, ITEMS, ITEM_NAMES } from '../src/sim/items/index.js';
 import { MUTATIONS, GENE, GENES, GENE_NAMES, addGene } from '../src/sim/genes/index.js';
@@ -16,25 +16,7 @@ import { STATE_LOOKS } from '../src/looks/states.js';
 import { ITEM_SOUNDS } from '../src/sound/items.js';
 import { MirrorRace } from '../src/net/mirror.js';
 import { snapshot } from '../src/net/pack.js';
-
-let failed = 0;
-const check = (name, ok, more = '') => { if (!ok) failed++; console.log((ok ? 'ok    ' : 'FAIL  ') + name + (ok || more === '' ? '' : '  (' + more + ')')); };
-const WORMBOW = TRACKS.findIndex((t) => t.open);
-// A race under way, with worms that stay where they're put (or, with ai, that race). gap: how far apart they are along the road.
-function make(n, { track = 0, seed = 7, ai = false, gap = 6, racers, events = false } = {}) {
-  const r = new Race({ trackDef: TRACKS[track], seed, racers: racers || Array.from({ length: n }, (_, char) => ({ char, human: false })), events });
-  r.clock = 0; r.state = 'racing'; r.weather.next = Infinity;
-  if (!ai) r.worms.forEach((w, i) => { w.ai = null; put(r, w, 20 + (n - i) * gap); });
-  r.step(STEP);
-  return r;
-}
-function put(r, w, s, lat = 0) { const p = pointAt(r.track, s, lat); Object.assign(w, { x: p.x, z: p.z, s: locate(r.track, p.x, p.z, -1).s, prog: s, hint: -1 }); w.look = Math.atan2(p.tx, p.tz); }
-function run(r, secs, each) { const seen = []; for (let i = 0; i < Math.round(secs / STEP); i++) { r.step(STEP); seen.push(...r.events); r.events.length = 0; if (each) each(r); } return seen; }
-const start = (r, kind, target) => { begin(r, r.weather, kind, target); return r.weather.type; };
-const item = (r, w, name) => give(r, w, ITEMS.indexOf(name));
-// How far a worm's progress is from agreeing with where it is on the road.
-const outBy = (r, w) => { const L = r.track.length, d = w.prog - locate(r.track, w.x, w.z, -1).s; return Math.abs(d - Math.round(d / L) * L); };
-const has = (list, type) => list.some((e) => e.type === type);
+import { make, put, run, start, item, outBy, has, check, done, WORMBOW } from './bench.mjs';
 
 // ---- the tables: every entry has a name, a look and a sound, and no look is left without an entry
 {
@@ -303,5 +285,4 @@ const fine = (r) => r.worms.every((w) => ['x', 'z', 's', 'prog', 'lift', 'fall',
   }
   check(`all ${GENES.length} mutations can be raced with`, !wrong.length && GENE_NAMES.every((n) => n && n === n.toUpperCase()), wrong.join('; '));
 }
-console.log(failed ? `${failed} failed` : 'all good');
-process.exit(failed ? 1 : 0);
+done();

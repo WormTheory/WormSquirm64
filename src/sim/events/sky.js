@@ -1,15 +1,21 @@
 // Random events: the weather, the light and the air. (index.js says what each part of an entry is for.)
 import { locate, pointAt } from '../track.js';
 import { GENE } from '../genes/index.js';
-import { stun, drop, fling, onRoad, near, leader } from '../acts.js';
+import { weighted } from '../odds.js';
+import { HATS } from '../states.js';
+import { stun, drop, fling, fly, flatten, blast, leave, chainGang, cue, grounded, onRoad, near, leader } from '../acts.js';
 
 const WEATHER_FOR = [9, 13]; // how long rain (which floods the road as it goes on) or a heatwave lasts
 export const HAIL = { fall: 1.1, every: 0.22, reach: 1.8, high: 20 }; // seconds a stone takes to land, seconds between stones, how near it must land, how high it starts
 const TWIST = { len: 12, speed: 9, reach: 3 };
+export const BOLT = { warn: 0.65, reach: 2.4, show: 0.35 }; // a flicker on the road for this long, how near the bolt must come, and how long it hangs there
+export const METEOR = { fall: 3.2, wide: 3.2, blast: 11 }; // seconds to fall; how near is under it, and how near is too near
+export const HAT_FALL = 1.7; // seconds a hat takes to come down
+export const BEAT = 0.5;     // seconds from one beat of the disco to the next
 
 export default [
   // Washes every worm about in a direction of its own, sometimes clean off the road.
-  { key: 'rain', name: 'RAIN', banner: 'RAIN AND FLOOD!',
+  { key: 'rain', name: 'RAIN', banner: 'RAIN AND FLOOD!', wet: true,
     begin(race, ev) { ev.len = race.rng.range(...WEATHER_FOR); for (const w of race.worms) w.wash = null; },
     step(race, ev, dt, live) {
       const rng = race.rng;
@@ -18,7 +24,7 @@ export default [
     end(race) { for (const w of race.worms) w.wash = null; } },
 
   // Bakes the worms: each takes damage at its own random rate, slowing as it does, and some die and are brought round.
-  { key: 'heat', name: 'HEATWAVE', banner: 'HEATWAVE!',
+  { key: 'heat', name: 'HEATWAVE', banner: 'HEATWAVE!', hot: true,
     begin(race, ev) { ev.len = race.rng.range(...WEATHER_FOR); for (const w of race.worms) w.bake = race.rng.range(0.15, 1.1); }, // (bake: hurts a second, on average)
     step(race, ev, dt, live) {
       const rng = race.rng;
@@ -99,6 +105,86 @@ export default [
     step(race, ev, dt, live) {
       for (const w of live) if (onRoad(w) && !(w.star > 0)) { const f = 3.2 * (1 + 0.6 * w.mut[GENE.wings]); w.x += ev.data[0] * f * dt; w.z += ev.data[1] * f * dt; }
     } },
+
+  // Every second or so a place on the road flickers, and then lightning hits it. It runs along chains, and an umbrella or
+  // a magnet is the last thing to be out in it with. (bolts: x, z and when, for each.)
+  { key: 'storm', name: 'THUNDERSTORM', banner: 'THUNDERSTORM!', wet: true,
+    begin(race, ev) { ev.len = 11; ev.bolts = []; ev.nextBolt = 0.9; },
+    step(race, ev, dt, live) {
+      const rng = race.rng, up = live.filter((w) => !w.finished);
+      ev.nextBolt -= dt;
+      if (ev.nextBolt <= 0 && up.length && ev.t < ev.len - 1.2) {
+        ev.nextBolt = rng.range(0.7, 1.3);
+        // (It's meant for where the worm will be by then; but one with an umbrella up it can't miss.)
+        const w = weighted(rng, up, (o) => 1 + (o.brolly > 0 ? 7 : 0) + (o.magnet || o.mut[GENE.magnetic] ? 4 : 0)), l = locate(race.track, w.x, w.z, w.hint), p = pointAt(race.track, l.s + rng.range(1, 5), l.lat + rng.range(-1.6, 1.6));
+        ev.bolts.push({ x: p.x, z: p.z, t: ev.t + BOLT.warn, at: w.brolly > 0 ? w : null });
+      }
+      for (const b of ev.bolts) {
+        if (b.done) continue;
+        if (b.at) { b.x = b.at.x; b.z = b.at.z; }
+        if (ev.t < b.t) continue;
+        b.done = true;
+        const hit = new Set(up.filter((w) => near(w, b.x, b.z, BOLT.reach)).flatMap((w) => chainGang(race, w)));
+        cue(race, 'bolt', [...hit][0]);
+        for (const w of hit) { w.brolly = 0; stun(race, w, 1.7); }
+      }
+      ev.bolts = ev.bolts.filter((b) => ev.t < b.t + BOLT.show);
+    },
+    send: (ev) => ev.bolts.flatMap((b) => [b.x, b.z, b.t]), show(ev, n) { ev.bolts = []; for (let i = 0; i + 2 < n.length; i += 3) ev.bolts.push({ x: n[i], z: n[i + 1], t: n[i + 2] }); } },
+
+  // A shadow grows on the road ahead, and grows, and then the rock that's casting it lands. Whoever's under it is flattened,
+  // whoever's near it thrown, and it's there to be got round for the rest of the race. (data: x, z.)
+  { key: 'meteor', name: 'METEOR', banner: 'METEOR!',
+    begin(race, ev, { live }) { const p = pointAt(race.track, leader(live).s + race.rng.range(15, 21), race.rng.range(-0.4, 0.4) * race.track.hw); ev.data = [p.x, p.z]; ev.len = METEOR.fall + 2; },
+    step(race, ev, dt, live) {
+      if (ev.done || ev.t < METEOR.fall) return;
+      const [x, z] = ev.data;
+      ev.done = true;
+      cue(race, 'crash');
+      leave(race, 'rock', x, z);
+      for (const w of live) if (!w.finished) { if (near(w, x, z, METEOR.wide)) flatten(race, w, 5, true); else if (near(w, x, z, METEOR.blast)) blast(race, w, x, z, 9); }
+    } },
+
+  // Hats of all sorts come down, and lie about till somebody gets under one. A hat takes the next knock for its worm, and
+  // there's no rule against wearing several. (hats: x, z, when it lands, which sort.)
+  { key: 'hats', name: 'RAINING HATS', banner: 'RAINING HATS!',
+    begin(race, ev) { ev.len = 11; ev.hats = []; ev.nextHat = 0.2; },
+    step(race, ev, dt, live) {
+      const rng = race.rng, tr = race.track, up = live.filter((w) => !w.finished);
+      ev.nextHat -= dt;
+      if (ev.nextHat <= 0 && up.length && ev.t < ev.len - HAT_FALL - 0.2) {
+        ev.nextHat = 0.24;
+        const w = rng.pick(up), p = pointAt(tr, w.s + rng.range(1, 17), rng.range(-0.85, 0.85) * tr.hw);
+        ev.hats.push({ x: p.x, z: p.z, t: ev.t + HAT_FALL, n: Math.floor(rng() * HATS.sorts) });
+      }
+      for (const h of ev.hats) if (ev.t >= h.t) leave(race, 'hat', h.x, h.z, { n: h.n, life: 16 });
+      ev.hats = ev.hats.filter((h) => ev.t < h.t);
+    },
+    send: (ev) => ev.hats.flatMap((h) => [h.x, h.z, h.t, h.n]), show(ev, n) { ev.hats = []; for (let i = 0; i + 3 < n.length; i += 4) ev.hats.push({ x: n[i], z: n[i + 1], t: n[i + 2], n: n[i + 3] }); } },
+
+  // Everyone's hung from a balloon, and drifts up the road at a pace of its own till, some time or other, the balloon pops.
+  { key: 'balloons', name: 'BALLOONS', banner: 'UP, UP AND AWAY!',
+    begin(race, ev, { live }) {
+      ev.len = 8.5;
+      for (const w of live) if (grounded(w)) { const secs = race.rng.range(3, 7.8); fly(race, w, secs * race.rng.range(1.5, 9.5), { secs, high: race.rng.range(3, 5.5), lat: 0.75, dazed: 0.4, float: true }); }
+    } },
+
+  // A mirror ball comes down, and the road lights up. Nobody can move but on the beat, and then everybody does, together;
+  // and whoever the spotlight's on is a star. (data: who that is.)
+  { key: 'disco', name: 'DISCO', banner: 'DISCO!',
+    begin(race, ev) { ev.len = 13; ev.data = [-1]; },
+    step(race, ev, dt, live) {
+      const up = live.filter((w) => !w.finished), at = ev.t % BEAT;
+      if (up.length && Math.floor(ev.t / (BEAT * 4)) !== Math.floor((ev.t - dt) / (BEAT * 4))) {
+        const others = up.filter((o) => o.idx !== ev.data[0]), w = race.rng.pick(others.length ? others : up);
+        ev.data = [w.idx]; w.star = Math.max(w.star, BEAT * 4 - 0.1); cue(race, 'spot', w);
+      }
+      for (const w of up) { w.groove = 0.3; if (!w.spasm && at > 0.09) w.rest = Math.max(w.rest, BEAT - at); }
+    },
+    chosen: (race, ev) => (ev.data && ev.data[0] >= 0 ? ev.data : []) },
+
+  // A whole year of weather, a few seconds of each.
+  { key: 'seasons', name: 'FOUR SEASONS', banner: 'FOUR SEASONS!', parts: ['rain', 'heat', 'wind', 'frost'], each: 4.6 },
 ];
 
 // What rain does to a worm this step: carries it along, and a worm held against the wall by the water

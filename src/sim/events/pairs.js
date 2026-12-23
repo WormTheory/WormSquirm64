@@ -1,6 +1,6 @@
 // Random events: two worms and what's between them. (index.js says what each part of an entry is for.)
 import { locate, pointAt } from '../track.js';
-import { grounded, along } from '../acts.js';
+import { grounded, along, fly, cue, racing } from '../acts.js';
 
 // The chain: how far apart it lets two worms get; how near they must be for the hand to chain them where they are
 // (otherwise a hand each carries them to a spot between: grab for the hands to come down, carry for the whole trip);
@@ -51,4 +51,31 @@ export default [
   { key: 'chain', name: 'CHAIN', banner: 'CHAIN!', ...joined },
   // A marriage is a chain and a promise: from now on what either earns, they share.
   { key: 'marry', name: 'MARRIAGE', banner: 'MARRIAGE!', ...joined, vows: true },
+  // The other thing. Off comes the chain, what they had between them is split, and a third of that's the lawyer's. (Two
+  // that were only chained together get the same treatment: it's quicker than explaining.)
+  { key: 'divorce', name: 'DIVORCE', banner: 'DIVORCE!', needs: 2, can: (race) => couples(race).length > 0,
+    begin(race, ev) {
+      const all = couples(race), wed = all.filter(([a, b]) => a.wed === b.idx);
+      if (!all.length) return false;
+      const [a, b] = race.rng.pick(wed.length ? wed : all);
+      ev.chain = { a: a.idx, b: b.idx, far: false, t0: 0 }; ev.len = CHAIN.at + 1.7;
+    },
+    step(race, ev) {
+      const pair = [race.worms[ev.chain.a], race.worms[ev.chain.b]], [a, b] = pair;
+      if (ev.done) return;
+      if (ev.t < CHAIN.at) { for (const w of pair) { w.hold = 0.2; w.spasm = null; } return; }
+      ev.done = true;
+      a.chains = a.chains.filter((i) => i !== b.idx); b.chains = b.chains.filter((i) => i !== a.idx);
+      if (a.wed === b.idx) a.wed = b.wed = -1;
+      a.money = b.money = (a.money + b.money) / 3;
+      cue(race, 'snip', a);
+      const front = a.prog >= b.prog ? a : b;
+      for (const w of pair) if (!w.out && !w.finished && grounded(w)) fly(race, w, w === front ? 7 : -5, { secs: 0.8, high: 2.6, lat: 1.3, dazed: 0.3 });
+    },
+    chosen: joined.chosen, send: joined.send, show: joined.show },
 ];
+// Every two worms with a chain between them, both still on the road.
+function couples(race) {
+  const live = racing(race).filter(grounded);
+  return live.flatMap((a) => a.chains.filter((i) => i > a.idx).map((i) => [a, race.worms[i]])).filter(([, b]) => live.includes(b));
+}

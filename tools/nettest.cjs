@@ -91,13 +91,14 @@ const path = require('path');
   check('both are back in the lobby', await host.ws(() => window.__ws.menus.screen) === 'room' && await guest.ws(() => window.__ws.menus.screen) === 'room');
 
   // The next race starts with what the last one did: a chick gone, two worms married. And the guest's worm is fused into another.
-  // (Said to the host's record of the last race, and then that race's score screen is gone through again.)
+  // (Said to the host's record of the last race, and then that race's score screen is gone through again. Anybody the
+  // bird had in the first one is brought back, and there are no items, or somebody might whistle for it again.)
   await host.key('Enter', 700);
-  await host.ws(() => { const r = window.__ws.race; while (r.clock < 1) r.step(1 / 60); r.weather.on = false; r.weather.next = Infinity; r.chicks = 1; r.worms[2].wed = 3; r.worms[3].wed = 2; const A = ['SQUIRM', 'WIGGLE', 'FLOP']; for (let n = 0; r.state !== 'done' && n < 60000; n++) { if (n % 12 === 0) r.worms.forEach((w) => { if (w.human) r.press(w.idx, A[(n / 12) % 3]); }); r.step(1 / 60); } });
+  await host.ws(() => { const r = window.__ws.race; while (r.clock < 1) r.step(1 / 60); r.weather.on = false; r.weather.next = Infinity; for (const w of r.worms) { w.out = false; w.fusedTo = -1; } for (const b of r.boxes) b.t = 1e9; r.chicks = 1; r.worms[2].wed = 3; r.worms[3].wed = 2; const A = ['SQUIRM', 'WIGGLE', 'FLOP']; for (let n = 0; r.state !== 'done' && n < 60000; n++) { if (n % 12 === 0) r.worms.forEach((w) => { if (w.human) r.press(w.idx, A[(n / 12) % 3]); }); r.step(1 / 60); } });
   await host.page.waitForTimeout(3200); await host.key('Enter', 800); await host.key('Enter', 6200);
   const kept = (t) => t.ws(() => { const r = window.__ws.race; return r.chicks === 1 && r.worms[2].wed >= 0 && r.worms[3].wed >= 0 && !(r.worms[1].wed >= 0); });
   check('dead chicks and marriages last from race to race, for both', await kept(host) && await kept(guest));
-  await host.ws((g) => { const r = window.__ws.race, o = r.worms[2]; r.weather.on = false; r.weather.next = Infinity; o.x = r.worms[g].x + 0.4; o.z = r.worms[g].z; for (const w of r.worms) if (w !== o && w.idx !== g) w.lift = 1; window.__ws.event('fused', 2); for (let n = 0; n < 120; n++) r.step(1 / 60); }, mine);
+  await host.ws((g) => { const r = window.__ws.race, o = r.worms[2]; r.weather.on = false; r.weather.next = Infinity; for (const b of r.boxes) b.t = 999; for (const w of [o, r.worms[g]]) Object.assign(w, { lift: 0, fall: 0, flight: null, tow: null }); o.x = r.worms[g].x + 0.4; o.z = r.worms[g].z; for (const w of r.worms) if (w !== o && w.idx !== g) w.lift = 1; window.__ws.event('fused', 2); for (let n = 0; n < 120; n++) r.step(1 / 60); }, mine);
   await guest.page.waitForTimeout(700);
   check('a guest whose worm is fused is moved to the worm it is in', await guest.ws(() => window.__ws.G.players[0].me) === 2 && await host.ws((g) => window.__ws.race.worms[g].fusedTo, mine) === 2);
   const n0 = await host.ws(() => window.__ws.race.worms[2].count);

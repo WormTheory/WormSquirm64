@@ -10,9 +10,17 @@
 // What each looks like is in looks/things.js.
 import { locate, pointAt } from '../track.js';
 import { GENE } from '../genes/index.js';
-import { stun, drop, near } from '../acts.js';
+import { stun, drop, near, wear, popped } from '../acts.js';
 
 const trip = (secs) => (race, t, w) => { stun(race, w, secs); return true; };
+// Something that can't be got through, only round. (Or by a giant: if it breaks, that's the end of it.)
+const solid = (r, breaks) => (race, t, w) => {
+  const dx = w.x - t.x, dz = w.z - t.z, d = Math.hypot(dx, dz);
+  if (w.giant > 0) { if (breaks) race.events.push({ type: 'smash', idx: w.idx }); return breaks; }
+  if (d < 1e-3) return false;
+  w.x = t.x + (dx / d) * r; w.z = t.z + (dz / d) * r;
+  return false;
+};
 
 // Runs up the middle of the road until its target is near, then goes straight at it.
 const hunt = (speed, stays) => (race, t, dt) => {
@@ -61,12 +69,7 @@ export default [
     if (!(w.slow > 0)) race.events.push({ type: 'glued', idx: w.idx });
     w.slow = 2.5;
   } },
-  // A heap: nobody gets through it, only round it.
-  { key: 'compost', reach: 2.4, ghostly: true, touch(race, t, w) {
-    const dx = w.x - t.x, dz = w.z - t.z, d = Math.hypot(dx, dz);
-    if (w.giant > 0 || d < 1e-3) return;
-    w.x = t.x + (dx / d) * 2.4; w.z = t.z + (dz / d) * 2.4;
-  } },
+  { key: 'compost', reach: 2.4, ghostly: true, touch: solid(2.4) }, // (a giant walks over it)
   // Salt: whoever crosses it writhes on the spot (once every few seconds each, so it can be got off).
   { key: 'salt', reach: 2.1, ghostly: true, touch(race, t, w) {
     const hit = t.hit || (t.hit = {});
@@ -90,5 +93,24 @@ export default [
   }, touch(race, t, w) {
     const o = race.worms[t.owner];
     if (o && !o.out && !(w.safe > 0) && stun(race, w, 0.6)) w.safe = 3;
+  } },
+  // What a meteor leaves, and it's there for good.
+  { key: 'rock', reach: 2.6, ghostly: true, touch: solid(2.6, true) },
+  // A hat, of one sort or another: whoever's under it is wearing it.
+  { key: 'hat', reach: 1.35, n: (t) => t.n, touch: (race, t, w) => wear(race, w, t.n) },
+  // Loose change (n 0) or a dollar bill (1). It has to be picked up, and that takes a moment.
+  { key: 'cash', reach: 1.3, n: (t) => t.n, touch(race, t, w) { w.money += t.n ? 1 : 0.25; w.rest = Math.max(w.rest, 0.25); race.events.push({ type: 'cash', idx: w.idx }); return true; } },
+  // A clown, wandering about, with a pie. (n: which it is.)
+  { key: 'clown', reach: 1.2, n: (t) => t.n, step(race, t, dt) {
+    const tr = race.track;
+    t.x += Math.sin(t.a) * 3.4 * dt; t.z += Math.cos(t.a) * 3.4 * dt;
+    const l = locate(tr, t.x, t.z, t.hint === undefined ? -1 : t.hint), edge = Math.abs(l.lat) - (tr.hw - 0.7);
+    t.hint = l.i;
+    if (edge > 0) { const p = pointAt(tr, l.s, Math.sign(l.lat) * (tr.hw - 0.8)); t.x = p.x; t.z = p.z; t.a = Math.atan2(-l.tz * Math.sign(l.lat), l.tx * Math.sign(l.lat)) + race.rng.range(-1, 1); }
+  }, touch(race, t, w) {
+    race.events.push({ type: 'honk', idx: w.idx });
+    if (w.star > 0 || popped(race, w)) return true;
+    w.splat = 4; w.spasm = null; w.stun = Math.max(w.stun, 0.4);
+    return true;
   } },
 ];

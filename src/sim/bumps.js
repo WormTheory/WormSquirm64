@@ -1,6 +1,6 @@
 // Worms and each other: shoving, and pulling on chains.
 import { GENE } from './genes/index.js';
-import { stun, popped, onRoad } from './acts.js';
+import { stun, flatten, onRoad } from './acts.js';
 import { CHAIN } from './events/pairs.js';
 
 const WIDE = 1.1; // how far apart two worms' heads are kept
@@ -11,10 +11,7 @@ function bump(race, a, b) {
   if (b.mut[GENE.stinger] && a.prog < b.prog && !(a.stun > 0)) stun(race, a, 1.1);
   if (b.star > 0 && !(a.stun > 0)) stun(race, a, 1);
   // A giant flattens whatever it rolls into.
-  if (b.giant > 0 && !(a.giant > 0) && !(a.star > 0) && !(a.flat > 0) && !a.mut[GENE.shell] && !popped(race, a)) {
-    a.flat = 3; a.spasm = null;
-    race.events.push({ type: 'squash', idx: a.idx });
-  }
+  if (b.giant > 0 && !(a.flat > 0)) flatten(race, a, 3);
 }
 
 export function stepBumps(race) {

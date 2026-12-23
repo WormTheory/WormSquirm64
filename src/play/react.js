@@ -8,6 +8,7 @@ import { EVENT_LOOKS } from '../looks/events/index.js';
 import { ITEM_SOUNDS } from '../sound/items.js';
 import { songSpeed, songShift } from '../sound/music.js';
 import * as sfx from '../sound/audio.js';
+import { boing, coin, crunch, honk, splat } from '../sound/noises.js';
 import { game, mine } from './game.js';
 import { direct } from './director.js';
 import { lookUp } from './cameras.js';
@@ -17,6 +18,8 @@ function feed(w, how) {
   if (!game.nest) { game.nest = new NestView(); game.nest.onGulp = () => sfx.gulp(); }
   game.nest.feed({ color: charOf(w).color, mode: how, poison: w.mut[GENE.poison] > 0 }, game.clock);
 }
+// A noise, of the sort that's handed what noises are made of, as loud as it should be.
+const make = (noise, k = 1) => { if (noise) noise(sfx.tone, sfx.burst, k); };
 const flash = () => { for (const p of game.stage.players) p.hud.flash = 0.3; }; // (lightning lights up every screen)
 
 // One entry for each sort of report: e is the report itself, me whether it's about a worm being played on this screen
@@ -31,6 +34,14 @@ const REACTIONS = {
   // Every item goes off with a sound of its own.
   item(e, me) { const it = ITEMS[e.item]; if (it && ITEM_SOUNDS[it.key]) ITEM_SOUNDS[it.key](sfx.tone, sfx.burst, me ? 1 : 0.3); if (me) sfx.itemJingle(); },
   event(e) { const look = EVENT_LOOKS[e.kind]; if (look) sfx.sting(look.sting); if (look && look.glance) lookUp(); },
+  // Something that only the event itself knows about: its look says what goes with it (looks/events).
+  cue(e, me, w) {
+    const { cues } = EVENT_LOOKS[e.kind] || {}, how = cues && Object.hasOwn(cues, e.what) ? cues[e.what] : null;
+    if (!how) return;
+    make(how.noise || (typeof how === 'function' ? how : null), !w || me ? 1 : 0.4);
+    if (how.show && (w || e.idx === undefined)) how.show(game.stage.fx, w);
+    if (how.flash) flash();
+  },
   eaten(e, me, w) { feed(w, 'eat'); },
   nested(e, me, w) { feed(w, e.how); },
   cut(e, me, w) {
@@ -46,10 +57,12 @@ const REACTIONS = {
   howl() { sfx.howl(); }, unwolf() { sfx.howl(true); }, bitten(e, me) { sfx.bite(me ? 0.3 : 0.17); },
   glued(e, me) { sfx.glued(me ? 0.14 : 0.04); }, twirl(e, me) { sfx.twirl(me ? 0.16 : 0.06); }, tongue(e, me) { sfx.slurp(me ? 0.16 : 0.07); },
   grab() { sfx.caw(); }, monkeygrab(e, me) { sfx.ook(me ? 0.16 : 0.08); }, monkeythrow() { sfx.twirl(0.16); },
-  mutation() { sfx.mutate(); }, fusion() { sfx.squash(); sfx.mutate(); }, paid() { sfx.kaching(); }, chained() { sfx.clank(); }, jab() { sfx.jab(); }, branded() { sfx.sizzle(0.2); },
+  wear(e, me) { make(boing, me ? 0.7 : 0.25); }, slip(e, me) { make(splat, me ? 0.6 : 0.25); }, cash(e, me) { if (me) make(coin); }, honk(e, me) { make(honk, me ? 1 : 0.3); make(splat, me ? 1 : 0.2); }, smash() { make(crunch); },
+  // (Whoever's worm it is gets told what it's got, unless the event's telling everybody.)
+  mutation(e, me) { sfx.mutate(); if (me && game.stage.race.weather.type !== 'gene') for (const p of game.stage.players) if (p.me === e.idx) p.hud.mutated(e.gene); }, fusion() { sfx.squash(); sfx.mutate(); }, paid() { sfx.kaching(); }, chained() { sfx.clank(); }, jab() { sfx.jab(); }, branded() { sfx.sizzle(0.2); },
 };
 export function react(e) {
-  const w = game.stage.race.worms[e.idx], fn = REACTIONS[e.type];
+  const w = game.stage.race.worms[e.idx], fn = Object.hasOwn(REACTIONS, e.type) ? REACTIONS[e.type] : null; // (its name may have come from somebody else's browser)
   direct(e);
   if (fn && (w || e.idx === undefined)) fn(e, e.idx !== undefined && mine(e.idx), w);
 }

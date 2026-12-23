@@ -12,7 +12,7 @@
 //                   s {c, st, w, ...}                              (the state of the race; see pack.js)
 import { TRACKS } from '../sim/track.js';
 
-export const PROTO = 18, MAX_RACERS = 8;
+export const PROTO = 19, MAX_RACERS = 8;
 export const LOBBY = 'open-games-v' + PROTO; // (a new protocol gets its own list, so nobody's shown a game they can't join)
 
 // A room code: four letters, no look-alikes.

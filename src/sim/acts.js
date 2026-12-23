@@ -4,6 +4,7 @@ import { locate, pointAt } from './track.js';
 import { makeWorm } from './worm.js';
 import { makeAi } from './ai.js';
 import { GENE, airOf } from './genes/index.js';
+import { HATS } from './states.js';
 
 export const MAX_WORMS = 16; // the most a race can grow to, with pieces, clones and strangers
 
@@ -16,15 +17,34 @@ export const leader = (live) => live.reduce((a, b) => (!a || b.prog > a.prog ? b
 export const last = (live) => live.reduce((a, b) => (!a || b.prog < a.prog ? b : a), null);
 export const near = (w, x, z, r) => (w.x - x) ** 2 + (w.z - z) ** 2 < r * r;
 
-// A worm in a bubble is spared the next bad thing, and the bubble bursts. Returns whether that happened.
-// (It's spared for a moment after, too: whatever burst it is usually still touching the worm.)
+// A worm in a bubble is spared the next bad thing, and the bubble bursts; so is one in a hat, and the hat's knocked off.
+// Returns whether that happened. (It's spared for a moment after, too: whatever it was is usually still touching the worm.)
 export function popped(race, w) {
   if (w.spared > 0) return true;
-  if (!(w.shield > 0)) return false;
-  w.shield = 0; w.spared = 1.2;
+  if (!(w.shield > 0) && !(w.hats > 0)) return false;
+  if (w.shield > 0) w.shield = 0; else w.hats = Math.floor(w.hats / 10); // (the top one)
+  w.spared = 1.2;
   race.events.push({ type: 'pop', idx: w.idx });
   return true;
 }
+// Puts another hat on a worm, on top of any it has (states.js says how they're counted). Returns whether there was room.
+export function wear(race, w, hat) {
+  if (w.hats >= 10 ** (HATS.most - 1)) return false;
+  w.hats = w.hats * 10 + 1 + (hat % HATS.sorts);
+  race.events.push({ type: 'wear', idx: w.idx });
+  return true;
+}
+// Whether a worm's too slippery for something that's just taken hold of it.
+export function slipped(race, w) {
+  if (!(w.suds > 0)) return false;
+  race.events.push({ type: 'slip', idx: w.idx });
+  return true;
+}
+// Says that something's happened that only the event that's on knows about: whatever noise that event has for it is made
+// (looks/events, cues). w: the worm it happened to, if it was one worm.
+export function cue(race, what, w) { race.events.push({ type: 'cue', kind: race.weather.type, what, ...(w ? { idx: w.idx } : {}) }); }
+// Says a worm's been hurt, or had something done to it, and in what way: it flashes red.
+export function hurt(race, w, type) { w.hurts++; race.events.push({ type, idx: w.idx }); }
 
 // Knocks a worm silly for a while. A worm with a star shrugs it off. Returns whether it landed.
 export function stun(race, w, secs) {
@@ -32,6 +52,16 @@ export function stun(race, w, secs) {
   if (popped(race, w)) return false;
   w.stun = Math.max(w.stun, secs); w.spasm = null; w.queued = null;
   race.events.push({ type: 'hit', idx: w.idx });
+  return true;
+}
+
+// Flattens a worm for a while. A shell takes the weight, and a star or being a giant is enough to stop most things, but
+// not something heavy. Returns whether it worked.
+export function flatten(race, w, secs, heavy) {
+  if (w.out || w.finished || w.fall > 0 || w.mut[GENE.shell] || (!heavy && (w.star > 0 || w.giant > 0)) || popped(race, w)) return false;
+  w.flat = Math.max(w.flat, secs); w.spasm = null; w.queued = null;
+  if (heavy) w.star = 0;
+  race.events.push({ type: 'squash', idx: w.idx });
   return true;
 }
 
@@ -53,22 +83,26 @@ export function chainGang(race, w) {
 // Takes a worm `by` metres on up the road (or back down it), through the air, to come down nearer the middle.
 //   secs   how long it takes
 //   high   how high it gets (0: it goes along the ground, or under it)
-//   lat    how far across the road it comes down, beside where it was (0: right in the middle)
+//   lat    how far across the road it comes down, beside where it was (0: right in the middle); or side, just where across
+//   from   how high it is to begin with, if it's being dropped
 //   dazed  how long it's stunned for when it lands
 //   light  true if low gravity takes it twice as far and three times as high
-// (Wings make short work of being in the air.)
-export function fly(race, w, by, { secs, high = 0, lat = 0, dazed = 0, light = false }) {
+//   float  true if it hangs from a balloon: straight up, along, and down all at once when the balloon pops
+// (Wings make short work of being in the air, unless it's on a balloon.)
+export function fly(race, w, by, { secs, high = 0, lat = 0, side, from = 0, dazed = 0, light = false, float = false }) {
   const here = locate(race.track, w.x, w.z, w.hint), low = light && race.weather.type === 'lowgrav';
-  w.flight = { t: 0, secs: secs * (low ? 1.8 : 1), high: high * (low ? 3 : 1), by: by * (low ? 2 : 1), s: here.s, lat: here.lat, to: lat, dazed };
-  w.lift = 0.01; w.spasm = null; w.queued = null;
+  w.flight = { t: 0, secs: secs * (low ? 1.8 : 1), high: high * (low ? 3 : 1), by: by * (low ? 2 : 1), s: here.s, lat: here.lat, to: side === undefined ? here.lat * lat : side, from, dazed, float };
+  Object.assign(w, { lift: 0.01 + from, spasm: null, queued: null, tow: null, hosed: null, balloon: float ? 1 : 0 });
 }
 export function stepFlights(race, dt) {
   for (const w of race.worms) {
     const f = w.flight;
-    if (!f) continue;
-    f.t += dt * airOf(w.mut);
-    const u = Math.min(1, f.t / f.secs), p = pointAt(race.track, f.s + f.by * u, f.lat * (1 - (1 - f.to) * u));
-    w.x = p.x; w.z = p.z; w.lift = u < 1 ? 0.01 + f.high * Math.sin(Math.PI * u) : 0;
+    if (!f) { w.balloon = 0; continue; }
+    const was = f.t / f.secs;
+    f.t += dt * (f.float ? 1 : airOf(w.mut));
+    const u = Math.min(1, f.t / f.secs), p = pointAt(race.track, f.s + f.by * u, f.lat + (f.to - f.lat) * u);
+    w.x = p.x; w.z = p.z; w.lift = u < 1 ? 0.01 + f.from * (1 - u * u) + f.high * (f.float ? Math.min(1, u * 5, (1 - u) * 14) : Math.sin(Math.PI * u)) : 0;
+    if (f.float && u > 0.93 && was <= 0.93) { w.balloon = 0; race.events.push({ type: 'pop', idx: w.idx }); }
     if (f.dazed) w.stun = Math.max(w.stun, 0.3);
     if (u >= 1) { w.flight = null; if (f.dazed) w.stun = f.dazed; }
   }
@@ -77,6 +111,22 @@ export function stepFlights(race, dt) {
 export function fling(race, w, by) {
   fly(race, w, by, { secs: 1.6, high: 6.5, dazed: 0.5 });
   race.events.push({ type: 'twirl', idx: w.idx });
+}
+
+// Has a worm taken along by something: it's at a place along the road (s, metres round the lap) and across it, that high,
+// and its progress is kept right however far it goes. Whatever's taking it says where it is every step, and puts it down
+// again by setting its lift to nothing.
+export function ride(race, w, s, lat, high = 0.01) {
+  const tr = race.track, p = pointAt(tr, s, lat), at = ((s % tr.length) + tr.length) % tr.length;
+  w.prog += along(tr, w.s, at);
+  Object.assign(w, { x: p.x, z: p.z, s: at, hint: -1, lift: Math.max(0.01, high), hold: 0.1, spasm: null, queued: null, flight: null });
+}
+
+// Throws a worm clear of something that's gone off at a place.
+export function blast(race, w, x, z, by = 7) {
+  if (w.star > 0 || w.giant > 0 || popped(race, w)) return;
+  const from = locate(race.track, x, z, -1).s, on = along(race.track, from, locate(race.track, w.x, w.z, w.hint).s) >= 0;
+  fly(race, w, on ? by : -by, { secs: 0.7, high: 2.6, lat: 1, dazed: 0.6 });
 }
 
 // Leaves something on the road (things/): what sort, where, and whatever else that sort needs. Returns it.

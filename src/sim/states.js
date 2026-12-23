@@ -3,7 +3,7 @@
 //   timer  it's seconds left, which run down by themselves
 //   speed  how far its lunges go while it lasts, as a multiple of normal (or a function of the number)
 //   stops  it can't do anything for itself while it lasts
-//   keep   it's kept from one race to the next through a cup (carry.js)
+//   keep   it's kept from one race to the next through a cup (carry.js); most: the most it can be
 //   tell   how the other players in an online race hear of it (net/pack.js): 'on', only whether it has it,
 //          or 'n', the number itself. Without this they don't: nothing they're shown depends on it.
 export const STATES = {
@@ -28,14 +28,32 @@ export const STATES = {
   dug: { timer: true, tell: 'on' },                    // underground, with a shovel
   egg: { tell: 'on' },                                 // carrying a mystery egg (seconds till it hatches)
   hic: { tell: 'on' },                                 // hiccups (seconds left)
+  balloon: { tell: 'on' },                             // hanging from a balloon (it's there for as long as the flight is: acts.js)
+  groove: { timer: true, speed: 2.1 },                 // on the beat: half as many lunges, twice the size
+  bees: { timer: true, speed: 1.7, tell: 'on' },       // covered in bees: fast, and twice as wild
+  bunny: { timer: true, speed: 1.5, tell: 'on' },      // turned into a rabbit
+  caged: { timer: true, stops: true, tell: 'on' },     // under arrest
+  cocoon: { timer: true, stops: true, tell: 'on' },    // turning into something
+  hid: { timer: true, stops: true, tell: 'on' },       // out of sight: under a cup, in a bus, down a drain
+  suds: { timer: true, speed: 1.3, tell: 'on' },       // covered in suds: nothing can get hold of it
+  sing: { timer: true, stops: true, tell: 'on' },      // made to stop and sing
+  crown: { timer: true, speed: 1.25, tell: 'on' },     // it's the monarch, for now
+  bow: { timer: true, stops: true, tell: 'on' },       // bowing to one
+  haunt: { timer: true, speed: 0.4, tell: 'on' },      // a ghost has hold of it
+  strike: { timer: true, stops: true, tell: 'on' },    // sat down with a placard
+  splat: { timer: true, tell: 'n' },                   // a face full of something: it can't see where it's going
+  asleep: { timer: true, stops: true, tell: 'on' },
   nested: { tell: 'n' },                               // taken to the nest and coming back: 1 spat out by a chick, 2 dropped in with no chicks left to eat it
-  patch: { keep: true, tell: 'n' },                    // how many plasters it's wearing
+  patch: { keep: true, most: 99, tell: 'n' },          // how many plasters it's wearing
+  hats: { keep: true, most: 99999, tell: 'n' },        // its hats, a digit for each, 1 to HATS.sorts, the top one last (each takes a knock for it)
 };
+export const HATS = { sorts: 6, most: 5 }; // (how many sorts of hat there are, and how many a worm can wear at once)
 export const STATE_KEYS = Object.keys(STATES);
 export const TIMERS = STATE_KEYS.filter((k) => STATES[k].timer);
 export const TOLD = STATE_KEYS.filter((k) => STATES[k].tell);
 const FAST = STATE_KEYS.filter((k) => STATES[k].speed), STOPS = STATE_KEYS.filter((k) => STATES[k].stops);
 
+export const KEPT = STATE_KEYS.filter((k) => STATES[k].keep);
 export const noStates = () => Object.fromEntries(STATE_KEYS.map((k) => [k, 0]));
 // Runs every timer down.
 export function stepStates(w, dt) { for (const k of TIMERS) if (w[k] > 0) w[k] = Math.max(0, w[k] - dt); }

@@ -38,7 +38,10 @@ python3 -m http.server 8000   # then open http://localhost:8000
 - `src/sim/` is the race itself as plain maths, with no three.js: the track, how a worm moves, the computer
   worms, laps and places. It uses its own seeded random numbers, so a race replays exactly from its seed.
 - `src/looks/` is what everything looks like: the worm model, the scenery, and a look for each thing in `src/sim/`.
-- `src/sound/` is the noises and the music, all made up as they're needed; there are no sound files.
+  `build.js` has the shapes and paint it's all made with; animals are in `beasts.js`, vehicles and signs in
+  `vehicles.js`, hats in `hats.js`, and things laid along the road in `roadway.js`.
+- `src/sound/` is the noises and the music, all made up as they're needed; there are no sound files. Noises that more
+  than one thing uses are in `noises.js`.
 - `src/ui/` is the HUD, the menus, the online screens and the controls.
 - `src/net/` is playing online: how browsers reach each other, rooms, and the messages that show guests the race.
 - `src/play/` is a game being played: setting up a race, cups, the cameras, the spectator's director, the score screen
@@ -167,34 +170,33 @@ There is no game server: GitHub Pages only serves files. Players' browsers talk 
 
 ## Checking a change
 
-```bash
-node tools/simstats.mjs 200   # runs 200 races per pressing style; nothing should beat four presses a second, roughly forwards
-node tools/simstats.mjs 100 7 events   # the same on track 7 (Wormbow Road) with random events on
+These run in Node, on the race alone, and take seconds:
 
-node tools/rulestest.mjs       # rules that are easy to break: bubbles, birds, cuts, Reverse, what a guest's picture is told
+```bash
+node tools/rulestest.mjs       # every event, item and mutation has both its halves and runs; and the rules that are easy to break
+node tools/deedstest.mjs       # what each of the newer ones does (add events, items or genes for just those)
 node tools/trackcheck.mjs      # each track's length and tightest bend; a bend tighter than the road is wide folds over itself
+node tools/musiccheck.mjs      # every note of every song has a pitch, a length and a volume
+node tools/chainstats.mjs      # how well chains hold over a dozen races
+node tools/simstats.mjs 40 0 events  # 40 races per pressing style on the first track, with events; nothing should beat four presses a second, roughly forwards
 ```
 
-`tools/fxtest.cjs` takes screenshots of the second cup's tracks, each random event and the nest.
+`tools/bench.mjs` is what the first two set their races up with.
 
-`tools/carrytest.cjs` runs the first two races of a cup and checks that a split worm, its money and its scarlet
-letter carry over.
+These play the game in a headless browser (they need Playwright), given its address and a folder for the screenshots they take:
 
-`tools/spectest.cjs` starts a race in Spectator Mode and checks the list, the AUTO VIEW button and the cuts.
+| `tools/…` | what it goes through |
+| --- | --- |
+| `playtest.cjs` | the menus, a little play by keyboard and by touch, every track and every split-screen layout |
+| `menutest.cjs` | the screens after a race, and what's left over from it: changing track, a controller unplugged mid-turn, the picture's memory |
+| `eventtest.cjs` | every random event from start to finish, what each leaves behind, and the memory they use (`1/2` or `2/2` for half of them) |
+| `itemtest.cjs`, `genetest.cjs` | every item and every mutation, and what each does to the picture |
+| `carrytest.cjs`, `mutanttest.cjs` | what lasts through a cup: a worm cut in two, its money, its scarlet letter, its mutations, an evil clone |
+| `chaintest.cjs`, `xtest.cjs` | worms chained together; Worm X, the monkey, and a bird that takes a chained pair |
+| `spectest.cjs` | Spectator Mode: the list, the AUTO VIEW button and the cuts |
+| `ceremonytest.cjs` | the medal ceremony, with worms eaten, cut up and married |
+| `nettest.cjs` | a whole online race between two tabs, from opening a room to the host leaving (it needs only the folder) |
+| `fxtest.cjs` | pictures of the second cup's tracks, the older events and the nest |
+| `gallery.cjs` | pictures of any event, item, mutation or state by name, from the player's seat and from the roadside |
 
-`tools/chaintest.cjs` chains two worms in a cup and checks they stay chained into the next race;
-`node tools/chainstats.mjs` measures how well chains hold over a dozen races.
-
-`tools/mutanttest.cjs` checks the evil clone, the Long mutation and the sharing-out of accessories.
-
-`tools/xtest.cjs` checks Worm X, the monkey's entrance and a bird taking a chained pair.
-
-`tools/menutest.cjs` goes round the screens after a race and checks what's left over from it: changing track, a
-controller unplugged mid-turn, the picture's memory, who drives a fused worm.
-
-`tools/nettest.cjs` plays a whole online race between two tabs of a headless browser (host, join from the
-open games list, race, results, back to the lobby, host leaves) and says what passed.
-
-`tools/playtest.cjs` opens the game in a headless browser (needs Playwright), walks the menus, plays a little by
-keyboard and by touch, and saves screenshots of every screen, track and split-screen layout.
 The numbers that set how a worm moves are `TUNE` in `src/sim/worm.js`.

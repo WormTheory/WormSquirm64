@@ -3,7 +3,7 @@
 // personality and a voice of its own, and they're the same every time.
 import * as THREE from '../../vendor/three.module.min.js';
 import { pointAt } from '../sim/track.js';
-import { noStates } from '../sim/states.js';
+import { noStates, KEPT } from '../sim/states.js';
 import { clearEvent } from '../sim/events/index.js';
 import { charOf, hex } from '../characters.js';
 import { personaOf, speechFor } from '../personas.js';
@@ -34,7 +34,7 @@ export class Ceremony {
       band.position.set(x, h - 0.32, z); band.rotation.y = block.rotation.y;
       scene.add(block, band);
       const w = e.w;
-      Object.assign(w, noStates(), { patch: w.patch, heat: w.heat, out: false, finished: true, x, z, lift: 0, fall: 0, spot: null });
+      Object.assign(w, noStates(), Object.fromEntries([...KEPT, 'heat'].map((k) => [k, w[k]])), { out: false, finished: true, x, z, lift: 0, fall: 0, spot: null });
       views[w.idx].group.position.y = h;
       views[w.idx].winT = 0; views[w.idx].tight = 0.5;
       // A worm that was eaten is there as a ghost: pale, see-through, and not quite touching the podium.

@@ -6,7 +6,10 @@ import { charOf, hex } from '../characters.js';
 import { uiPx } from './settings.js';
 import { ITEM_NAMES } from '../sim/items/index.js';
 import { EVENT, chosen } from '../sim/events/index.js';
+import { GENE_NAMES } from '../sim/genes/index.js';
 import { lookOf } from '../looks/events/index.js';
+import { terminal } from '../looks/events/screen.js';
+import { STATE_SCREENS } from '../looks/states.js';
 
 // How much of a worm a piece is, by how many times it's been cut.
 export const FRACTION = ['', '\u00bd', '\u00bc', '\u215b', '1/16', '1/32', '1/64', '1/128'];
@@ -107,6 +110,8 @@ export class PlayerHud {
   }
 
   remove() { if (this.el) this.el.remove(); }
+  // This player's worm has mutated: the screen says so, as it does to everybody after a Gene Splice.
+  mutated(gene) { this.gene = { gene, t: 0 }; }
 
   // What's under a click, for a spectator: the AUTO button, a worm in the list, or nothing. x and y in screen pixels.
   hit(x, y) {
@@ -151,81 +156,22 @@ export class PlayerHud {
     // Lightning: the whole picture flashes white for a moment.
     if (this.flash > 0) { c.fillStyle = `rgba(255,255,255,${Math.min(0.8, this.flash * 3)})`; c.fillRect(X, Y, W, H); this.flash -= dt; }
     // An event may colour the whole picture: grey-blue in rain, hot orange in a heatwave, red under a blood moon.
-    const ev = race.weather, look = lookOf(race), kind = ev.title || ev.type;
-    if (look.wash) { c.fillStyle = look.wash; c.fillRect(X, Y, W, H); }
+    const ev = race.weather, look = lookOf(race), kind = ev.title || ev.type, wash = typeof look.wash === 'function' ? look.wash(ev) : look.wash, pen = { c, X, Y, W, H, m, text, width, fade };
+    if (wash) { c.fillStyle = wash; c.fillRect(X, Y, W, H); }
     if (kind !== this.kind) { this.kind = kind; this.bannerT = kind === 'none' ? 0 : 2.6; }
     if (w.items !== this.items) { this.items = w.items; this.itemT = w.items ? 2 : 0; }
     this.bannerT = Math.max(0, (this.bannerT || 0) - dt); this.itemT = Math.max(0, (this.itemT || 0) - dt);
+    // What's in the way of this worm seeing where it's going is in the way of its player, too.
+    if (!w.finished) for (const k in STATE_SCREENS) if (w[k] > 0) STATE_SCREENS[k](pen, w[k], race.time);
 
-    // Lap, top left.
-    const s = Math.max(9, m * 0.05);
-    let x = left;
-    x += text('LAP ', x, top + s * 0.45, s, '#ffe24a');
-    x += text(String(w.lap), x, top, s * 1.5, '#fff');
-    text('/' + race.laps, x, top + s * 0.45, s, '#ffe24a');
-
-    // Time, top right.
-    const ts = Math.max(8, m * 0.042), tstr = fmtTime(w.finished ? w.finishTime : race.time);
-    text(tstr, right, top, ts, '#fff', 'right');
-    text('TIME ', right - width(tstr, ts), top, ts, '#ffe24a', 'right');
-
-    // Minimap under the time: the track's centre line and a dot per worm, this player's on top.
-    const ms = Math.max(44, Math.round(m * 0.22)), mx = Math.round(right - ms), my = Math.round(top + ts * 1.5), f = fitTrack(race.track, ms);
-    const murk = !!look.murky;
-    if (!murk) strokeTrack(c, race.track, f, ms, mx, my);
-    for (const o of murk ? [] : [...race.worms].sort((a, b) => (a.idx === me) - (b.idx === me))) {
-      c.beginPath(); c.arc(mx + o.x * f.k + f.ox, my + o.z * f.k + f.oz, Math.max(1.5, ms * (o.idx === me ? 0.045 : 0.03)), 0, 7);
-      c.fillStyle = hex(charOf(o).color); c.fill(); c.lineWidth = 1; c.strokeStyle = o.idx === me ? '#fff' : '#000'; c.stroke();
-    }
-
-    // The running order, down the left.
+    // (While an event's on, a worm may go by somebody else's name, and colour.)
+    const as = (o) => charOf((look.guise && look.guise(race, o)) || o);
     this.rows = []; this.autoBox = null;
-    if (this.showOrder && !(murk && !this.watching)) {
-      const os = Math.max(7, m * 0.03);
-      let listTop = top + s * 2.1;
-      if (this.watching) {
-        // The button that lets the game choose whom to watch.
-        const label = 'AUTO VIEW: ' + (this.watching.auto ? 'ON' : 'OFF'), bw = width(label, os) + os * 1.2, bh = os * 1.9;
-        c.fillStyle = this.watching.auto ? 'rgba(216,40,24,.9)' : 'rgba(42,54,88,.9)'; c.fillRect(left, listTop, bw, bh);
-        c.lineWidth = 1; c.strokeStyle = '#000'; c.strokeRect(left + 0.5, listTop + 0.5, bw - 1, bh - 1);
-        text(label, left + os * 0.6, listTop + os * 0.45, os, '#fff');
-        this.autoBox = [left, listTop, bw, bh];
-        listTop += bh + os * 0.6;
-      }
-      const marked = chosen(race), flash = Math.floor(performance.now() / 180) % 2 === 0;
-      (race.order || race.worms).forEach((o, i) => {
-        const oy = listTop + i * os * 1.4;
-        this.rows.push([o.idx, left, oy - os * 0.2, Math.max(60, W * 0.3), os * 1.4]);
-        c.beginPath(); c.arc(left + os * 0.5, oy + os * 0.55, os * 0.5, 0, 7);
-        // (A worm the bird has eaten stays in the list, greyed out.)
-        c.fillStyle = o.out ? '#5a5e66' : hex(charOf(o).color); c.fill(); c.lineWidth = 1; c.strokeStyle = '#000'; c.stroke();
-        // (A branded worm has its scarlet A before its name; half a worm is marked as one.)
-        const ax = o.scarlet ? text('A ', left + os * 1.4, oy, os, o.out ? '#8a5a5a' : '#f02020') : 0;
-        const nx = left + os * 1.4 + ax + text(charOf(o).name + (o.cuts ? ' ' + FRACTION[o.cuts] : ''), left + os * 1.4 + ax, oy, os, o.out ? '#8a8e96' : o.idx === me ? '#ffe24a' : '#fff');
-        // For a spectator: what a worm has just picked up, beside its name for a couple of seconds.
-        if (this.watching) {
-          const got = this.got || (this.got = {}), g = got[o.idx] || (got[o.idx] = { n: o.items, t: 0 });
-          if (o.items !== g.n) { g.n = o.items; g.t = 2.2; g.item = o.item; }
-          if (g.t > 0) { g.t -= dt; text(ITEM_NAMES[g.item] || '', nx + os * (marked.includes(o.idx) ? 2 : 0.6), oy + os * 0.08, os * 0.85, '#7cf0ff'); }
-        }
-        // The worm an event has picked out gets a flashing red triangle pointing at its name, for as long as the event lasts.
-        if (marked.includes(o.idx) && flash) {
-          const tx = Math.round(nx + os * 0.5), ty = oy + os * 0.55;
-          c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx + os * 0.95, ty - os * 0.6); c.lineTo(tx + os * 0.95, ty + os * 0.6); c.closePath();
-          c.fillStyle = '#f02020'; c.fill(); c.lineWidth = 1; c.strokeStyle = '#000'; c.stroke();
-        }
-      });
-    }
-
-    if (this.watching) text('WATCHING ' + charOf(w).name.toUpperCase(), X + W / 2, bottom - Math.max(9, m * 0.04), Math.max(9, m * 0.04), '#fff', 'center');
-
-    // Whatever else the event has to say for itself goes over the middle of the picture.
-    if (look.overlay) look.overlay({ c, X, Y, W, H, m, text, width, fade }, ev, race, me);
-
-    // Place, bottom left.
-    const ps = Math.max(26, m * 0.17), py = bottom - ps;
-    const pw = text(String(w.rank + 1), left, py, ps, fade(py, ps, '#fff36a', '#ff8a1c'));
-    text(ORD[w.rank], left + pw, py + ps * 0.08, ps * 0.42, fade(py, ps * 0.5, '#fff36a', '#ff8a1c'));
+    if (!look.bare) this.edges(pen, race, me, dt, { left, top, right, bottom, look, as });
+    if (this.watching) text('WATCHING ' + as(w).name.toUpperCase(), X + W / 2, bottom - Math.max(9, m * 0.04), Math.max(9, m * 0.04), '#fff', 'center');
+    // Whatever else the event has to say for itself goes over the middle of the picture; and then, if this worm's just mutated, what it's got.
+    if (look.overlay) look.overlay(pen, ev, race, me);
+    if (this.gene && (this.gene.t += dt) < 3.5) terminal(pen, '> MUTATION DETECTED: ' + GENE_NAMES[this.gene.gene], this.gene.t); else this.gene = null;
 
     // The countdown, GO and FINISH across the middle.
     let big = '';
@@ -246,5 +192,73 @@ export class PlayerHud {
     }
     border();
     c.restore();
+  }
+
+  // What's round the edges of the picture: the lap, the time, the map, the running order and the place.
+  edges({ c, X, Y, W, H, m, text, width, fade }, race, me, dt, { left, top, right, bottom, look, as }) {
+    const w = race.worms[me];
+    // Lap, top left.
+    const s = Math.max(9, m * 0.05);
+    let x = left;
+    x += text('LAP ', x, top + s * 0.45, s, '#ffe24a');
+    x += text(String(w.lap), x, top, s * 1.5, '#fff');
+    text('/' + race.laps, x, top + s * 0.45, s, '#ffe24a');
+
+    // Time, top right.
+    const ts = Math.max(8, m * 0.042), tstr = fmtTime(w.finished ? w.finishTime : race.time);
+    text(tstr, right, top, ts, '#fff', 'right');
+    text('TIME ', right - width(tstr, ts), top, ts, '#ffe24a', 'right');
+
+    // Minimap under the time: the track's centre line and a dot per worm, this player's on top.
+    const ms = Math.max(44, Math.round(m * 0.22)), mx = Math.round(right - ms), my = Math.round(top + ts * 1.5), f = fitTrack(race.track, ms);
+    const murk = !!look.murky;
+    if (!murk) strokeTrack(c, race.track, f, ms, mx, my);
+    for (const o of murk ? [] : [...race.worms].sort((a, b) => (a.idx === me) - (b.idx === me))) {
+      c.beginPath(); c.arc(mx + o.x * f.k + f.ox, my + o.z * f.k + f.oz, Math.max(1.5, ms * (o.idx === me ? 0.045 : 0.03)), 0, 7);
+      c.fillStyle = hex(as(o).color); c.fill(); c.lineWidth = 1; c.strokeStyle = o.idx === me ? '#fff' : '#000'; c.stroke();
+    }
+
+    // The running order, down the left.
+    if (this.showOrder && !(murk && !this.watching)) {
+      const os = Math.max(7, m * 0.03);
+      let listTop = top + s * 2.1;
+      if (this.watching) {
+        // The button that lets the game choose whom to watch.
+        const label = 'AUTO VIEW: ' + (this.watching.auto ? 'ON' : 'OFF'), bw = width(label, os) + os * 1.2, bh = os * 1.9;
+        c.fillStyle = this.watching.auto ? 'rgba(216,40,24,.9)' : 'rgba(42,54,88,.9)'; c.fillRect(left, listTop, bw, bh);
+        c.lineWidth = 1; c.strokeStyle = '#000'; c.strokeRect(left + 0.5, listTop + 0.5, bw - 1, bh - 1);
+        text(label, left + os * 0.6, listTop + os * 0.45, os, '#fff');
+        this.autoBox = [left, listTop, bw, bh];
+        listTop += bh + os * 0.6;
+      }
+      const marked = chosen(race), flash = Math.floor(performance.now() / 180) % 2 === 0;
+      (race.order || race.worms).forEach((o, i) => {
+        const oy = listTop + i * os * 1.4;
+        this.rows.push([o.idx, left, oy - os * 0.2, Math.max(60, W * 0.3), os * 1.4]);
+        c.beginPath(); c.arc(left + os * 0.5, oy + os * 0.55, os * 0.5, 0, 7);
+        // (A worm the bird has eaten stays in the list, greyed out.)
+        c.fillStyle = o.out ? '#5a5e66' : hex(as(o).color); c.fill(); c.lineWidth = 1; c.strokeStyle = '#000'; c.stroke();
+        // (A branded worm has its scarlet A before its name; half a worm is marked as one.)
+        const ax = o.scarlet ? text('A ', left + os * 1.4, oy, os, o.out ? '#8a5a5a' : '#f02020') : 0;
+        const nx = left + os * 1.4 + ax + text(as(o).name + (o.cuts ? ' ' + FRACTION[o.cuts] : ''), left + os * 1.4 + ax, oy, os, o.out ? '#8a8e96' : o.idx === me ? '#ffe24a' : '#fff');
+        // For a spectator: what a worm has just picked up, beside its name for a couple of seconds.
+        if (this.watching) {
+          const got = this.got || (this.got = {}), g = got[o.idx] || (got[o.idx] = { n: o.items, t: 0 });
+          if (o.items !== g.n) { g.n = o.items; g.t = 2.2; g.item = o.item; }
+          if (g.t > 0) { g.t -= dt; text(ITEM_NAMES[g.item] || '', nx + os * (marked.includes(o.idx) ? 2 : 0.6), oy + os * 0.08, os * 0.85, '#7cf0ff'); }
+        }
+        // The worm an event has picked out gets a flashing red triangle pointing at its name, for as long as the event lasts.
+        if (marked.includes(o.idx) && flash) {
+          const tx = Math.round(nx + os * 0.5), ty = oy + os * 0.55;
+          c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx + os * 0.95, ty - os * 0.6); c.lineTo(tx + os * 0.95, ty + os * 0.6); c.closePath();
+          c.fillStyle = '#f02020'; c.fill(); c.lineWidth = 1; c.strokeStyle = '#000'; c.stroke();
+        }
+      });
+    }
+
+    // Place, bottom left.
+    const ps = Math.max(26, m * 0.17), py = bottom - ps;
+    const pw = text(String(w.rank + 1), left, py, ps, fade(py, ps, '#fff36a', '#ff8a1c'));
+    text(ORD[w.rank], left + pw, py + ps * 0.08, ps * 0.42, fade(py, ps * 0.5, '#fff36a', '#ff8a1c'));
   }
 }

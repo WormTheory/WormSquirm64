@@ -29,6 +29,7 @@ const BASS = {
   walk: [[0, 0, 4], [4, 2, 4], [8, 4, 4], [12, 'a', 4]],
   sync: [[0, 0, 3], [3, 0, 3], [6, 4, 2], [8, 0, 3], [11, 7, 3], [14, 'a', 2]],
   slow: [[0, 0, 6], [6, 4, 2], [8, 0, 6], [14, 'a', 2]],
+  octave: [[0, 0, 2], [2, 7, 1], [4, 0, 2], [6, 7, 1], [8, 0, 2], [10, 7, 1], [12, 0, 2], [14, 7, 1]],
   drive: [[0, 0, 2], [2, 0, 2], [4, 7, 2], [6, 0, 2], [8, 0, 2], [10, 0, 2], [12, 7, 2], [14, 'a', 2]],
 };
 // Drum patterns for one bar, a list of sixteenths per drum. tick is the extra percussion (shaker or sleigh bells).
@@ -55,6 +56,8 @@ const SONGS = {
   race4: { seed: 105, bpm: 150, root: 64, scale: 'major', lead: 'bell', second: 'pulse', bass: 'boom', bassSound: 'round', drums: 'sleigh', stabs: 'pad', busy: 0.55, swing: 0 },
   race5: { seed: 106, bpm: 140, root: 53, scale: 'dorian', lead: 'square', second: 'brass', bass: 'walk', bassSound: 'round', drums: 'shuffle', stabs: 'brass', busy: 0.6, swing: 0.16 },
   race6: { seed: 107, bpm: 126, root: 50, scale: 'minor', lead: 'organ', second: 'bell', bass: 'slow', bassSound: 'round', drums: 'creep', stabs: 'pad', busy: 0.4, swing: 0 },
+  // (Laid over a race while the Disco event's on: two beats a second, which is what everyone jumps to.)
+  disco: { seed: 1977, bpm: 120, root: 57, scale: 'dorian', lead: 'brass', second: 'fiddle', bass: 'octave', bassSound: 'slap', drums: 'disco', stabs: 'pad', busy: 0.5, swing: 0 },
   race7: { seed: 108, bpm: 150, root: 60, scale: 'major', lead: 'pulse', second: 'bell', bass: 'funk', bassSound: 'slap', drums: 'disco', stabs: 'pad', busy: 0.65, swing: 0 },
 };
 const BAR = 16, INTRO = 2, SECTION = 8; // sixteenths in a bar; bars of intro; bars in a section
@@ -166,11 +169,12 @@ export function compose(name) {
 }
 
 let song = null, name = null, step = 0, nextAt = 0, speed = 1, shift = 0, level = 0, timer = null, noise = null;
+let bend = {}, under = null; // what an event's doing to the music; and, while it has a tune of its own, the one it's playing over
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
 // One note on one instrument. t: when (on the sound clock). dur: seconds. vol: 0 to 1.
 function play(sound, midi, t, dur, vol) {
-  const c = audioCtx(), g = c.createGain(), f = hz(midi + shift);
+  const c = audioCtx(), g = c.createGain(), out = bend.wrong ? Math.round((Math.random() * 2 - 1) * bend.wrong) : 0, f = hz(midi + (under ? 0 : shift) + (bend.up || 0) + out);
   g.connect(musicOut());
   const osc = (type, freq, to = g) => { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t); o.connect(to); o.start(t); o.stop(t + dur + 0.05); return o; };
   const held = (v, attack = 0.008) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + attack); g.gain.setValueAtTime(v, t + dur * 0.75); g.gain.linearRampToValueAtTime(0.0001, t + dur); };
@@ -224,14 +228,15 @@ function pump() {
   if (!c || !song || c.state !== 'running') return;
   if (nextAt < c.currentTime) nextAt = c.currentTime + 0.05;
   while (nextAt < c.currentTime + 0.2) {
-    const len = 60 / (song.bpm * speed) / 4, st = song.style, at = nextAt + (step % 2 ? song.swing * len : 0);
+    const len = 60 / (song.bpm * (under ? 1 : speed) * (bend.tempo || 1)) / 4, st = song.style, at = nextAt + (step % 2 ? song.swing * len : 0);
     for (const [voice, note, n, vol, layer] of song.steps[step]) {
-      if (layer > level) continue;
+      if (layer > level || (bend.only && !bend.only.includes(voice))) continue;
       if (voice === 'drum') drum(note, at, vol);
-      else play(voice === 'lead' ? st.lead : voice === 'second' ? st.second : voice === 'bass' ? st.bassSound : voice === 'stab' ? st.stabs : voice === 'sparkle' ? 'bell' : 'pulse', note, at, n * len * 0.95, vol * (voice === 'arp' ? 0.6 : 1));
+      else play(bend.voice || (voice === 'lead' ? st.lead : voice === 'second' ? st.second : voice === 'bass' ? st.bassSound : voice === 'stab' ? st.stabs : voice === 'sparkle' ? 'bell' : 'pulse'), note, at, n * len * 0.95, vol * (voice === 'arp' ? 0.6 : 1));
     }
-    step++;
+    step += bend.back ? -1 : 1;
     if (step >= song.steps.length) step = song.intro; // round again, without the intro
+    if (step < 0) step = song.steps.length - 1;
     nextAt += len;
   }
 }
@@ -241,8 +246,16 @@ function pump() {
 export function playSong(n, again) {
   if (!SONGS[n]) n = 'race0';
   if (n === name && !again) return;
-  name = n; song = compose(n); step = 0; nextAt = 0; speed = 1; shift = 0; level = 0;
+  name = n; song = compose(n); step = 0; nextAt = 0; speed = 1; shift = 0; level = 0; bend = {}; under = null;
   if (!timer) timer = setInterval(pump, 50);
+}
+// What an event does to the music while it's on (nothing, if this is called without anything). how: { tempo, how many times
+// as fast; up, semitones; wrong, how many semitones out of tune a note may be; voice, one instrument that plays everything;
+// only, the parts still playing; back, true to play it backwards; tune, another song altogether }. When it's over the
+// race's own song goes on from where it was.
+export function songBend(how = {}) {
+  bend = how;
+  if (how.tune && !under) { under = { song, step }; song = compose(how.tune); step = 0; nextAt = 0; } else if (!how.tune && under) { ({ song, step } = under); under = null; nextAt = 0; }
 }
 export function songSpeed(k) { speed = k; }
 export function songShift(semitones) { shift = semitones; }   // (the last lap is played a semitone up)

@@ -51,4 +51,4 @@ export function sound(s, base) {
 }
 // Whether a report makes sense in a race with that many worms.
 export const sane = (e, worms) => !!e && typeof e.type === 'string' && ['idx', 'other', 'twin'].every((k) => e[k] === undefined || (Number.isInteger(e[k]) && e[k] >= 0 && e[k] < worms))
-  && ['x', 'z', 'lap', 'item', 'gene'].every((k) => e[k] === undefined || Number.isFinite(e[k])) && (e.kind === undefined || EVENT_KINDS.includes(e.kind));
+  && ['x', 'z', 'lap', 'item', 'gene'].every((k) => e[k] === undefined || Number.isFinite(e[k])) && (e.what === undefined || typeof e.what === 'string') && (e.kind === undefined || EVENT_KINDS.includes(e.kind));

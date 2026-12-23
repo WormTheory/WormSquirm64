@@ -5,6 +5,7 @@ import { locate, pointAt } from '../track.js';
 import { GENE } from '../genes/index.js';
 import { birdOdds, weighted } from '../odds.js';
 import { onRoad } from '../acts.js';
+import { eventOn } from '../events/index.js';
 import LIST from './list.js';
 
 export const ITEMS = LIST.map((d) => d.key);
@@ -37,7 +38,8 @@ export function anyItem(race) {
 // Gives a worm an item, and it's used there and then. (forced: which it's to be, for the egg, the magnet and the tests.)
 export function give(race, w, forced) {
   const n = race.worms.length;
-  let item = forced !== undefined ? forced : roll(race, n > 1 ? w.rank / (n - 1) : 0.5);
+  const only = ITEM[eventOn(race).rolls]; // (an event may have put the same thing in every box)
+  let item = forced !== undefined ? forced : only !== undefined ? only : roll(race, n > 1 ? w.rank / (n - 1) : 0.5);
   const c = { here: locate(race.track, w.x, w.z, w.hint), leader: race.order.find((o) => !o.out && !o.finished), front: race.order[w.rank - 1] };
   if (LIST[item].can && !LIST[item].can(race, w, c)) item = 0;
   w.item = item; w.items++;

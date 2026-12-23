@@ -5,7 +5,7 @@ import { CHARS, PICKABLE } from '../characters.js';
 import { DEVICE_NAMES, devsOf } from './input.js';
 import { drawTrackMap } from './hud.js';
 import { buildTrack, CUPS } from '../sim/track.js';
-import { EVENTS, EVENT } from '../sim/events/index.js';
+import { EVENTS } from '../sim/events/index.js';
 import { settings, saveSettings, renderPx, uiPx } from './settings.js';
 
 export const CSS = `
@@ -29,9 +29,11 @@ export const CSS = `
 #ws tr.me td{color:#ffe24a}
 #ws .dot{display:inline-block;width:.8em;height:.8em;border-radius:50%;border:2px solid #000;vertical-align:-.05em}
 #ws .row{display:flex;flex-wrap:wrap;gap:1.6vmin;justify-content:center}
-#ws .evgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:.5vmin .7vmin;width:min(98%,178vmin)}
-#ws .evgrid .btn{font-size:clamp(7px,1.45vmin,13px);padding:.3em .2em;white-space:nowrap;border-width:2px;border-radius:6px;overflow:hidden}
-@media (max-aspect-ratio:1/1){#ws .evgrid{grid-template-columns:repeat(3,1fr)}}
+#ws .evgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:.55vmin .8vmin;width:min(98%,176vmin)}
+#ws .evgrid .btn{font-size:clamp(7px,min(2.1vmin,1.25vw),19px);padding:.42em .1em;white-space:nowrap;border-width:2px;border-radius:6px;overflow:hidden;box-shadow:0 2px 0 #000}
+#ws .evgrid .btn.no{color:#7c8498;background:linear-gradient(#262c3c,#161a26)}
+#ws .evgrid .btn.no.foc{color:#d8a8a0;background:linear-gradient(#7a3020,#581410)}
+@media (max-aspect-ratio:1/1){#ws .evgrid{grid-template-columns:repeat(3,1fr);gap:.8vmin 1vmin}#ws .evgrid .btn{font-size:clamp(7px,1.12vmax,17px);padding:.3em .1em}}
 #ws .btn{font:inherit;font-size:clamp(13px,3.2vmin,26px);padding:.4em 1.1em;border:3px solid #000;border-radius:10px;color:#fff;
   background:linear-gradient(#5a6a90,#2a3658);box-shadow:0 5px 0 #000;cursor:pointer}
 #ws .btn:disabled{opacity:.4;cursor:default}
@@ -286,20 +288,30 @@ export class Menus {
     // A switch: a button that says ON or OFF, flips when chosen, and leaves you where you were.
     const sw = (key, label, on) => `<button class="btn" type="button" data-a="sw" data-v="${key}">${label}: ${on ? 'ON' : 'OFF'}</button>`;
     const flip = (key) => {
-      if (key in EVENT) { settings.off = { ...(settings.off || {}), [key]: !(settings.off && settings.off[key]) }; } else settings[key] = !settings[key];
+      settings[key] = !settings[key];
       saveSettings();
       const f = this.focus;
       this.options(); this.setFocus(f);
     };
-    // Debug shows two more rows: a switch for each random event, and auto mode.
-    const debug = settings.debug ? `<div class="evgrid">${EVENTS.map((e) => sw(e.key, e.name, !(settings.off && settings.off[e.key]))).join('')}</div>
-      <div class="row">${sw('auto', 'AUTO MODE', settings.auto)}</div>` : '';
+    // Debug shows another row: the way to the events' own switches, and auto mode.
+    const debug = settings.debug ? `<div class="row"><button class="btn" type="button" data-a="events">EVENT SWITCHES</button>${sw('auto', 'AUTO MODE', settings.auto)}</div>` : '';
     this.put('options', `<div class="head">OPTIONS</div>${this.optionsHtml(true)}
       <div class="row">${sw('events', 'RANDOM EVENTS', settings.events)}${sw('debug', 'DEBUG', settings.debug)}${this.fsButton()}
       <button class="btn" type="button" data-a="back">BACK</button></div>${debug}`,
-    { back: () => this.title(), sw: flip, fs: () => this.toggleFs() });
+    { back: () => this.title(), sw: flip, fs: () => this.toggleFs(), events: () => this.switches() });
     this.bindOptions();
     this.tickFn = (nav) => { if (nav.back) this.title(); else this.steer(nav); };
+  }
+
+  // Which random events can happen: a switch for each (dark: it can't), and one for the lot.
+  switches() {
+    const off = { ...(settings.off || {}) }, back = () => { this.options(); this.setFocus(this.btns.findIndex((b) => b.dataset.a === 'events')); };
+    const again = () => { settings.off = off; saveSettings(); const f = this.focus; this.switches(); this.setFocus(f); };
+    this.put('switches', `<div class="head">EVENT SWITCHES</div>
+      <div class="row"><button class="btn" type="button" data-a="all">ALL ON</button><button class="btn" type="button" data-a="none">ALL OFF</button><button class="btn" type="button" data-a="back">BACK</button></div>
+      <div class="evgrid">${EVENTS.map((e) => `<button class="btn${off[e.key] ? ' no' : ''}" type="button" data-a="flip" data-v="${e.key}">${e.name}</button>`).join('')}</div>`,
+    { back, flip: (key) => { off[key] = !off[key]; again(); }, all: () => { for (const e of EVENTS) off[e.key] = false; again(); }, none: () => { for (const e of EVENTS) off[e.key] = true; again(); } });
+    this.tickFn = (nav) => { if (nav.back) back(); else this.steer(nav); };
   }
 
   // The sliders (two pixel sizes, two volumes), shown in the options and in the pause menu. Both read and write the

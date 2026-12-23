@@ -28,7 +28,7 @@ const points = (list) => new THREE.BufferGeometry().setAttribute('position', new
 export class RoadView {
   constructor(scene, race) {
     this.scene = scene; this.race = race; this.time = 0; this.dt = 0;
-    this.pools = {}; this.used = {}; this.onces = new Set(); this.event = 'none';
+    this.pools = {}; this.used = {}; this.onces = new Set(); this.event = 'none'; this.eyes = []; this.specials = {};
     this.wasBit = []; this.bits = []; this.spills = []; // blood: whose bite has been seen, what's flying, and the pools on the road
     this.hands = []; // one hand for each worm, made the first time it's needed
     // Item boxes: a spinning cube with a question mark on it.
@@ -42,6 +42,7 @@ export class RoadView {
     this.boxes = race.boxes.map((b) => { const m = new THREE.Mesh(BOX, boxMat); m.scale.setScalar(1.2); m.position.set(b.x, 1, b.z); scene.add(m); return m; });
     this.sky = {
       rain: falling(scene, 420, (l) => new THREE.LineSegments(points(l.flatMap(([x, y, z]) => [[x, y, z], [x + 0.15, y - 1.3, z]])), new THREE.LineBasicMaterial({ color: 0xc8dcff, transparent: true, opacity: 0.6, fog: false }))),
+      money: falling(scene, 90, (l) => new THREE.LineSegments(points(l.flatMap(([x, y, z], i) => [[x, y, z], [x + 0.55 * Math.cos(i), y + 0.12, z + 0.55 * Math.sin(i)]])), new THREE.LineBasicMaterial({ color: 0x70d070, fog: false }))),
       snow: falling(scene, 380, (l) => new THREE.Points(points(l), new THREE.PointsMaterial({ color: 0xffffff, size: 2.4, sizeAttenuation: false, fog: false }))),
     };
     // The blood moon: a big red disc with darker seas on it, hung in the same part of the sky for every camera.
@@ -62,6 +63,20 @@ export class RoadView {
     if (!pool[n]) { pool[n] = make(); this.scene.add(pool[n]); }
     this.used[name] = n + 1; pool[n].visible = true;
     return pool[n];
+  }
+  // A model made specially, for as long as it's asked for every time the picture's drawn with the same key (a track-long
+  // stripe, say, or a ladder that follows the bends). When it isn't, it's thrown away.
+  made(name, key, make) {
+    let m = this.specials[name];
+    if (m && m.key !== key) { this.drop(name); m = null; }
+    if (!m) { m = this.specials[name] = { key, obj: make() }; this.scene.add(m.obj); }
+    m.used = true;
+    return m.obj;
+  }
+  drop(name) {
+    this.scene.remove(this.specials[name].obj);
+    this.specials[name].obj.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.material && !o.material.userData.shared) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+    delete this.specials[name];
   }
   // Turns a model to face the way it's moved since the last picture.
   face(m, turn = 0) {
@@ -90,8 +105,9 @@ export class RoadView {
   }
 
   // Call before anything's drawn, and then update once the worms are where they should be.
-  begin(race, time, dt) {
-    this.race = race; this.time = time; this.dt = dt; this.used = {};
+  // eyes: the numbers of the worms being watched on this screen.
+  begin(race, time, dt, eyes = []) {
+    this.race = race; this.time = time; this.dt = dt; this.used = {}; this.eyes = eyes;
     if (race.weather.type !== this.event) { this.event = race.weather.type; this.onces.clear(); }
   }
   update() {
@@ -108,6 +124,7 @@ export class RoadView {
     this.drawChains(race); this.drawVisit(race, ev, look); this.drawHands(race, time, dt);
     if (look.draw) look.draw(this, ev, race);
     for (const name in this.pools) for (let i = this.used[name] || 0; i < this.pools[name].length; i++) { this.pools[name][i].visible = false; this.pools[name][i].userData.at = null; }
+    for (const name in this.specials) if (this.specials[name].used) this.specials[name].used = false; else this.drop(name);
     this.drawSky(look, dt);
   }
 
@@ -222,6 +239,6 @@ export class RoadView {
   // Call before drawing each player's view: rain and snow go wherever that camera is.
   around(camera) {
     if (this.moon.visible) this.moonAt(camera, this.moon.position);
-    for (const [k, speed] of [['rain', 34], ['snow', 5]]) if (this.sky[k].visible) this.sky[k].position.set(camera.position.x, camera.position.y - SKY_BOX / 2 - ((this.time * speed) % SKY_BOX), camera.position.z);
+    for (const [k, speed] of [['rain', 34], ['snow', 5], ['money', 7]]) if (this.sky[k].visible) this.sky[k].position.set(camera.position.x, camera.position.y - SKY_BOX / 2 - ((this.time * speed) % SKY_BOX), camera.position.z);
   }
 }

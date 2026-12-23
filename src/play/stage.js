@@ -8,6 +8,7 @@ import { PICKABLE, charOf } from '../characters.js';
 import { buildWorld, disposeWorld } from '../looks/scenery.js';
 import { WormView } from '../looks/wormview.js';
 import { RoadView } from '../looks/roadview.js';
+import { lookOf } from '../looks/events/index.js';
 import { PlayerHud } from '../ui/hud.js';
 import { settings, allowedEvents } from '../ui/settings.js';
 import { playSong, songSpeed, songShift, songLevel } from '../sound/music.js';
@@ -48,19 +49,31 @@ export function setupRace(trackIdx, racers, locals, mirror) {
     };
   });
   // (With three players the fourth corner shows the whole track.)
-  game.stage = { race, scene, views, fx, players, overview: locals.length === 3 ? aerial(race.track) : null, trackIdx, acc: 0, beeped: 9, reports: [] };
+  game.stage = { race, scene, views, fx, players, overview: locals.length === 3 ? aerial(race.track) : null, guises: {}, trackIdx, acc: 0, beeped: 9, reports: [] };
   songSpeed(1); songShift(0); songLevel(0);
   resetDirector();
 }
 
 // Puts every model where the race says it is.
 export function drawRace(dt) {
-  const { race, scene, views, fx } = game.stage;
+  const { race, scene, views, fx, players } = game.stage;
   // (A worm that's joined the race since it started needs a model.)
   while (views.length < race.worms.length) views.push(wormView(race.worms[views.length], scene));
-  fx.begin(race, game.clock, dt);
+  fx.begin(race, game.clock, dt, players.filter((p) => !race.worms[p.me].out).map((p) => p.me));
   race.worms.forEach((w, i) => views[i].update(w, game.clock, race));
+  dressUp(game.stage);
   fx.update();
+}
+// An event may have worms look like some other worm: each is given a second model, which stands in for its own until it's over.
+function dressUp({ race, scene, views, guises }) {
+  const { guise } = lookOf(race);
+  race.worms.forEach((w, i) => {
+    const as = guise ? guise(race, w) : w;
+    if (as === w || !as) { if (guises[i]) { guises[i].remove(); delete guises[i]; } return; }
+    const g = guises[i] || (guises[i] = new WormView(charOf(as), scene).follow(views[i], w));
+    g.update({ ...w, evil: as.evil, char: as.char }, game.clock, race);
+    views[i].group.visible = false;
+  });
 }
 
 // Nobody playing: eight worms going round the first track, behind the menus.

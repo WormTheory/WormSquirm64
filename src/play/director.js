@@ -25,7 +25,7 @@ const WORTH = {
   grab: [3, 5], cut: [3, 5], paid: [3, 5], branded: [3, 5], chained: [3, 5], newcomer: [3, 5], mutation: [3, 5],
   nested: [3, 7], eaten: [3, 7], // (stay for the whole feeding at the nest)
   finish: [2, 3.5],
-  squash: [1, 3], twirl: [1, 3], hailhit: [1, 3], monkeygrab: [1, 3], tongue: [1, 3],
+  cue: [1, 3], squash: [1, 3], twirl: [1, 3], hailhit: [1, 3], monkeygrab: [1, 3], tongue: [1, 3],
 };
 export function direct(e) {
   const { race, players } = game.stage;
@@ -34,7 +34,7 @@ export function direct(e) {
     // An event's just started: to whoever it's after, or, if it's got nobody in particular in mind, to whoever's in front.
     const who = chosen(race)[0], lead = race.order.find((w) => !w.out && !w.finished);
     if (who !== undefined) focus(who, 3, 6); else if (lead) focus(lead.idx, 1, 5);
-  } else if (WORTH[e.type]) focus(e.idx, ...WORTH[e.type], e.type === 'eaten');
+  } else if (e.idx !== undefined && Object.hasOwn(WORTH, e.type)) focus(e.idx, ...WORTH[e.type], e.type === 'eaten');
 }
 
 // Once a second: a new leader is worth a look, and so is a worm that's made up three places in eight seconds.

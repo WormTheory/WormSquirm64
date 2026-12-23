@@ -1,11 +1,14 @@
 // Random events: animals, large and small. (index.js says what each part of an entry is for.)
 import { locate, pointAt } from '../track.js';
-import { GENE } from '../genes/index.js';
-import { popped, chainGang, fling, drop, onRoad, near, leader, last, leave, lapAt, NEST_TIME } from '../acts.js';
+import { GENE, addGene } from '../genes/index.js';
+import { popped, slipped, flatten, stun, chainGang, fling, fly, drop, ride, cue, along, grounded, onRoad, near, leader, last, leave, NEST_TIME } from '../acts.js';
 
 const BIRD = { in: 2.6, out: 3, high: 34 }; // seconds for the bird to come down, and to leave with its catch; how high it comes from
 // (drop: seconds it takes to fall out of the sky at the start; flee: seconds it spends running off at the end.)
 export const MONKEY = { speed: 17, reach: 1.6, cap: 24, toss: 1.4, scatter: 13, high: 8, drop: 0.9, flee: 2.2 };
+
+export const SHARK = { speed: 8.6, bites: 3, leap: 0.9 }; // how fast it swims, how many bites it wants, and the seconds a leap takes
+const DOG = { out: 25, back: 23, behind: 4 };             // how fast the dog goes each way, and how far behind the last worm it leaves its present
 
 // The nearest of some worms to a place, and how far off it is.
 const nearest = (list, x, z, within = Infinity) => {
@@ -40,7 +43,7 @@ export default [
         if (k < 1) return;
         b.got = true;
         // (Its prey has crossed the line, or gone some other way: it leaves with nothing.)
-        if (prey.finished || prey.out) b.target = -1;
+        if (prey.finished || prey.out || slipped(race, prey)) b.target = -1;
         else { prey.spasm = null; prey.queued = null; race.events.push({ type: 'grab', idx: prey.idx }); }
         return;
       }
@@ -136,7 +139,7 @@ export default [
       d[0] += ((prey.x - d[0]) / r) * go; d[1] += ((prey.z - d[1]) / r) * go;
       if (r >= 1.4) return;
       prey.safe = 4;
-      if (!prey.mut[GENE.shell] && !(prey.star > 0) && !popped(race, prey)) { prey.flat = 4; prey.spasm = null; race.events.push({ type: 'squash', idx: prey.idx }); }
+      flatten(race, prey, 4);
     } },
 
   // Ants carry the worm at the back up the road until it's with the leader (or they've had enough). (data: which worm.)
@@ -149,9 +152,8 @@ export default [
     step(race, ev, dt, live) {
       const tr = race.track, w = race.worms[ev.data[0]], L = leader(live);
       if (!w || w.out || w.finished || !L || w.prog >= L.prog - 1.5 || ev.t > ev.len - 0.4) { if (w) w.lift = 0; ev.t = Math.max(ev.t, ev.len); return; }
-      const l = locate(tr, w.x, w.z, w.hint), p = pointAt(tr, l.s + 15 * dt, l.lat * (1 - dt));
-      w.x = p.x; w.z = p.z; w.hold = 0.2; w.spasm = null; w.prog += 15 * dt; w.s = locate(tr, p.x, p.z, l.i).s; w.hint = l.i;
-      w.lap = lapAt(race, w.prog);
+      const l = locate(tr, w.x, w.z, w.hint);
+      ride(race, w, l.s + 15 * dt, l.lat * (1 - dt), 0); w.lift = 0; // (it's on the ground the whole way: only just)
     },
     chosen: (race, ev) => (ev.data && ev.data.length ? [ev.data[0]] : []) },
 
@@ -182,9 +184,124 @@ export default [
         if (d[3] > 1) { const p = pointAt(tr, fr.s - 3, 0); Object.assign(held, { x: p.x, z: p.z, stun: 0.6, hint: -1 }); d[2] = -1; fr.wait = 1.6; }
       } else if ((fr.wait -= dt) <= 0) {
         const [prey] = nearest(live.filter((w) => onRoad(w) && !(w.star > 0) && !(w.giant > 0)), d[0], d[1], 8);
-        if (prey && !popped(race, prey)) { d[2] = prey.idx; d[3] = 0; race.events.push({ type: 'tongue', idx: prey.idx }); } else fr.wait = 0.4;
+        if (prey && !popped(race, prey) && !slipped(race, prey)) { d[2] = prey.idx; d[3] = 0; race.events.push({ type: 'tongue', idx: prey.idx }); } else fr.wait = 0.4;
       }
     } },
+
+  // A cat's found something to play with. It bats the same worm about, up the road and down it, till it loses interest,
+  // with one last big one. (data: x, z, which side of the worm the paw's on, seconds since it last swung, the worm.)
+  { key: 'cat', name: "CAT'S PAW", banner: "CAT'S PAW!", picks: (race, w) => grounded(w), slides: 'pp...',
+    begin(race, ev, { live, pick }) {
+      const able = live.filter(grounded);
+      if (!able.length) return false;
+      const w = pick(able);
+      ev.cat = { wait: 1.7, left: 5 }; ev.data = [w.x, w.z, 1, 9, w.idx]; ev.len = 16;
+    },
+    step(race, ev, dt) {
+      const c = ev.cat, d = ev.data, w = race.worms[d[4]], rng = race.rng;
+      d[3] += dt;
+      if (!w || w.out || w.finished) { ev.len = Math.min(ev.len, ev.t + 0.8); return; }
+      const k = 1 - Math.exp(-9 * dt);
+      d[0] += (w.x - d[0]) * k; d[1] += (w.z - d[1]) * k;
+      if (!c.left || !grounded(w)) return;
+      if ((c.wait -= dt) > 0) return;
+      c.left--; c.wait = rng.range(1.2, 1.9); d[2] = -d[2]; d[3] = 0;
+      if (!c.left) ev.len = ev.t + 1.9;
+      if (popped(race, w)) return;
+      const way = rng() < 0.55 ? 1 : -1;
+      w.hurts++;
+      fly(race, w, way * (c.left ? rng.range(2, 6) : 17), { secs: c.left ? 0.6 : 1.3, high: c.left ? 1.6 : 5, side: -d[2] * rng.range(1, race.track.hw - 1), dazed: 0.25 });
+      cue(race, c.left ? 'bat' : 'wallop', w);
+    },
+    chosen: (race, ev) => (ev.data ? [ev.data[4]] : []) },
+
+  // A fin in the road. It goes after whoever's nearest and takes a piece out of them, which makes them that bit shorter.
+  // Three bites and it's had enough. (One bite of a poisonous worm and it's had too much.) (data: x, z, which way it's
+  // going, seconds since it last leapt, how far under it is.)
+  { key: 'shark', name: 'SHARK', banner: 'SHARK!', slides: 'ppa.p',
+    begin(race, ev, { live }) { const p = pointAt(race.track, leader(live).s + 20, 0); ev.data = [p.x, p.z, Math.atan2(-p.tx, -p.tz), 9, 2]; ev.shark = { bites: 0, wait: 1.2 }; ev.len = 16; },
+    step(race, ev, dt, live) {
+      const d = ev.data, sh = ev.shark, gone = sh.bites >= SHARK.bites || ev.t > ev.len - 1.6;
+      d[3] += dt; sh.wait -= dt;
+      d[4] = Math.max(0, Math.min(2, d[4] + (gone && d[3] > SHARK.leap ? 1.4 : -1.4) * dt));
+      if (gone) { if (d[4] >= 2) ev.t = ev.len; else ev.len = Math.max(ev.len, ev.t + 0.2); return; } // (it's over once it's right under)
+      const [prey, far] = nearest(live.filter((w) => onRoad(w) && !(w.safe > 0)), d[0], d[1]);
+      if (!prey || d[3] < SHARK.leap) return;
+      // (It has to swim round to face things: it can't turn on the spot.)
+      const want = Math.atan2(prey.x - d[0], prey.z - d[1]), off = Math.atan2(Math.sin(want - d[2]), Math.cos(want - d[2]));
+      d[2] += Math.max(-4.5 * dt, Math.min(4.5 * dt, off));
+      const go = Math.min(SHARK.speed * dt * (Math.abs(off) > 1.2 ? 0.5 : 1), far);
+      d[0] += Math.sin(d[2]) * go; d[1] += Math.cos(d[2]) * go;
+      if (far > 1.6 || sh.wait > 0) return;
+      d[3] = 0; sh.wait = 1.5; prey.safe = 6;
+      cue(race, 'snap', prey);
+      if (prey.star > 0 || prey.giant > 0 || prey.mut[GENE.shell] || prey.mut[GENE.thick]) { cue(race, 'clang', prey); sh.wait = 3; return; } // (its poor teeth)
+      if (popped(race, prey)) return;
+      addGene(prey.mut, GENE.short); prey.hurts++;
+      race.events.push({ type: 'mutation', idx: prey.idx, gene: GENE.short });
+      stun(race, prey, 1);
+      sh.bites++;
+      if (prey.mut[GENE.poison]) { sh.bites = SHARK.bites; cue(race, 'urgh', prey); }
+    } },
+
+  // A stick's thrown, a long way up the road. The dog goes after it, and brings back the wrong thing: whoever's in front,
+  // to be put down behind whoever's last. (data: x, z, which way it's facing, who it has, x and z of the stick.)
+  { key: 'fetch', name: 'FETCH', banner: 'FETCH!', needs: 3, slides: 'ppa...',
+    begin(race, ev, { live }) {
+      const b = last(live), L = leader(live), q = pointAt(race.track, L.s + 13, 0);
+      ev.dog = { s: b.s - 20, lat: 0, how: 'out' }; ev.data = [0, 0, 0, -1, q.x, q.z]; ev.len = 30;
+      this.place(race, ev, 1);
+    },
+    place(race, ev, way) { const g = ev.dog, p = pointAt(race.track, g.s, g.lat); ev.data.splice(0, 3, p.x, p.z, Math.atan2(p.tx * way, p.tz * way)); },
+    step(race, ev, dt, live) {
+      const g = ev.dog, tr = race.track, d = ev.data, up = live.filter((w) => !w.finished), w = race.worms[d[3]];
+      if (g.how === 'out') {
+        const L = leader(up.filter(onRoad));
+        g.s += DOG.out * dt;
+        if (L) {
+          const l = locate(tr, L.x, L.z, L.hint);
+          g.lat += Math.max(-9 * dt, Math.min(9 * dt, l.lat - g.lat));
+          if (Math.abs(along(tr, g.s + 2.6, l.s)) < 1.3 && !(L.star > 0) && !(L.giant > 0) && !popped(race, L) && !slipped(race, L)) { g.how = 'back'; d[3] = L.idx; cue(race, 'woof', L); }
+        }
+        if (g.how === 'out' && ev.t > 9) { g.how = 'off'; ev.len = ev.t + 1.5; }
+        this.place(race, ev, 1);
+        return;
+      }
+      if (g.how === 'back') {
+        g.s -= DOG.back * dt; g.lat *= Math.exp(-dt);
+        ride(race, w, g.s - 2.9, g.lat, 1.9);
+        this.place(race, ev, -1);
+        const b = last(up.filter((o) => o !== w));
+        if (b && w.prog > b.prog - DOG.behind) return;
+        w.lift = 0; w.stun = 0.8; d[3] = -1; g.how = 'off'; ev.len = ev.t + 2;
+        cue(race, 'drop', w);
+        return;
+      }
+      // (Off for another go, if there's anyone to throw it.)
+      if (ev.len - ev.t < 1.2) { g.s -= 20 * dt; this.place(race, ev, -1); }
+    },
+    chosen: (race, ev) => (ev.data && ev.data[3] >= 0 ? [ev.data[3]] : []) },
+
+  // A swarm that's taken against one worm: with it, a worm goes very fast in no particular direction. It's passed on by
+  // touch, and whoever has it at the end is stung. (data: whose it is.)
+  { key: 'bees', name: 'BEES', banner: 'BEES!', needs: 2, picks: (race, w) => grounded(w),
+    begin(race, ev, { live, pick, want }) {
+      const able = live.filter(grounded).sort((a, b) => a.prog - b.prog);
+      if (!able.length) return false;
+      // (One from the back half: it has others in front of it to run into.)
+      ev.data = [pick(want >= 0 ? able : able.slice(0, Math.ceil(able.length / 2))).idx]; ev.since = 0; ev.len = 14;
+    },
+    step(race, ev, dt, live) {
+      const w = race.worms[ev.data[0]];
+      ev.since += dt;
+      if (!w || w.out || w.finished) { const [o] = nearest(live.filter(onRoad), w ? w.x : 0, w ? w.z : 0); if (o) ev.data = [o.idx]; else ev.t = ev.len; return; }
+      w.bees = 0.3;
+      if (ev.since < 1 || !onRoad(w)) return;
+      const [o, far] = nearest(live.filter((q) => q !== w && onRoad(q)), w.x, w.z);
+      if (o && far < 2.4) { w.bees = 0; ev.data = [o.idx]; ev.since = 0; cue(race, 'pass', o); }
+    },
+    end(race, ev) { const w = race.worms[ev.data[0]]; if (w && !w.out && !w.finished) { w.bees = 0; w.hurts++; cue(race, 'sting', w); stun(race, w, 2); } },
+    chosen: (race, ev) => ev.data || [] },
 ];
 
 // At the nest. A chick eats it, unless it's covered in spikes (it comes straight back up, unharmed) or there are no

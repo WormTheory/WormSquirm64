@@ -5,10 +5,11 @@ import { TRACKS, pointAt, locate } from './sim/track.js';
 import { ACTIONS } from './sim/worm.js';
 import { snapshot } from './net/pack.js';
 import { autoMode } from './ui/settings.js';
-import { songLevel } from './sound/music.js';
+import { songLevel, songBend } from './sound/music.js';
 import * as sfx from './sound/audio.js';
 import { game } from './play/game.js';
-import { menus, inputs, hudLayer, painter, trackName, view, wipe, FULL } from './play/screen.js';
+import { lookOf } from './looks/events/index.js';
+import { menus, inputs, hudLayer, painter, trackName, view, wipe, develop, FULL } from './play/screen.js';
 import { drawRace, toTitle } from './play/stage.js';
 import { follow, circleDancers, circlePack } from './play/cameras.js';
 import { spectate } from './play/director.js';
@@ -87,11 +88,16 @@ function demoRace(dt) {
   }
 }
 
+const PLAIN = {};
+let bent = PLAIN; // the look of the event that's got hold of the music
 function draw(dt, now) {
   const { stage, nest, ceremony, phase } = game, { race, players } = stage, playing = phase === 'race' || phase === 'paused' || (phase === 'menu' && players.length > 0);
   hudLayer.clear();
   if (playing) for (const p of players) { p.hud.update(race, p.me, dt); follow(p, dt); }
   drawRace(dt);
+  const look = playing ? lookOf(race) : PLAIN;
+  develop(look, race.weather);
+  if (look !== bent) { if (look.song || bent.song) songBend(look.song); bent = look; }
   if (nest) { nest.update(game.clock, dt); if (nest.watching) nest.watch(race, dt); nest.settle(race.chicks); }
   if (phase === 'ceremony' || phase === 'after-ceremony') {
     // The medal ceremony runs itself: its own camera, and its words on the HUD. (It stays on behind the final table.)
@@ -104,7 +110,7 @@ function draw(dt, now) {
       const w = race.worms[p.me];
       // A player whose worm the bird took watches the nest instead. After the feeding the nest looks down on the race:
       // the race first, then the nest and the chicks over it, in the way.
-      if (!((w.out || w.nested) && nest)) { view(p.rect, p.camera); continue; }
+      if (!((w.out || w.nested) && nest)) { view(p.rect, p.camera, { inset: look.window }); continue; }
       if (nest.watching) view(p.rect, nest.raceCam, { fixed: true });
       view(p.rect, nest.camera, { scene: nest.scene, over: nest.watching, fixed: true });
     }

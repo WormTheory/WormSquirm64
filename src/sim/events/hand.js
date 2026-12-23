@@ -4,11 +4,16 @@ import { locate, pointAt } from '../track.js';
 import { GENES, GENE, addGene } from '../genes/index.js';
 import { makeWorm } from '../worm.js';
 import { makeAi } from '../ai.js';
-import { MAX_WORMS, racing, onRoad, last, fling, swapPlaces, cutWorm, canCut, leave, lapAt, along } from '../acts.js';
+import { hurt, stun, cue, slipped, popped, MAX_WORMS, racing, grounded, onRoad, leader, last, fly, ride, fling, swapPlaces, cutWorm, canCut, leave, lapAt, along } from '../acts.js';
 
 // The evil clone's tank: when it's lowered, when its fluid drains, when the clone breaks out, and when it's all over.
 export const CLONE = { down: [2, 3.2], drain: [3.2, 4.5], out: 4.6, len: 5.6 };
-const hurt = (race, w, type) => { w.hurts++; race.events.push({ type, idx: w.idx }); };
+// The shell game: seconds for the cups to come down, till the first pair change places, and for each change; how many
+// changes; and how far apart along the road the three worms can be.
+const SHELL = { down: 0.8, first: 1.3, move: 0.55, moves: 6, up: 0.8, apart: 48 };
+const CLAW = { down: 1.5, up: 0.8, along: 2.4, speed: 12, high: 6.5, goes: 2 }; // seconds to come down, to lift, and to carry; how fast; how high; and how many goes it has
+const COCOON = 3.3; // seconds in it
+const BAIL = 10, SENTENCE = 5; // dollars, or seconds
 
 export default [
   // A kitchen knife cuts the worm in two. From then on there are two smaller ones. (It'll cut a piece again, into
@@ -76,4 +81,126 @@ export default [
     o.chains = [];
     race.events.push({ type: 'fusion', idx: w.idx, other: o.idx });
   } },
+
+  // Three cups come down over three worms, and are shuffled. Where each worm was, one of the others is now, as like as not.
+  // (data: for each cup, x, z, how high it is, and who's under it.)
+  { key: 'shells', name: 'SHELL GAME', banner: 'SHELL GAME!', needs: 3, picks: (race, w) => grounded(w), least: 3, slides: 'ppp.ppp.ppp.',
+    begin(race, ev, { live, pick }) {
+      const able = live.filter(grounded), a = able.length > 2 ? pick(able) : null;
+      if (!a) return false;
+      const apart = (o) => Math.abs(along(race.track, a.s, o.s)), three = [a, ...able.filter((o) => o !== a).sort((x, y) => apart(x) - apart(y)).slice(0, 2)];
+      if (three.some((o) => apart(o) > SHELL.apart)) return false;
+      ev.cups = { three, spots: three.map((w) => [w.x, w.z]), pair: null, done: 0 }; ev.data = three.flatMap((w) => [w.x, w.z, 30, w.idx]);
+      ev.len = SHELL.first + SHELL.move * SHELL.moves + SHELL.up + 0.6;
+    },
+    step(race, ev, dt) {
+      const c = ev.cups, k = Math.floor((ev.t - SHELL.first) / SHELL.move), u = ((ev.t - SHELL.first) / SHELL.move) % 1, over = k >= SHELL.moves, shut = ev.t >= SHELL.down;
+      if (ev.t < SHELL.down) for (const w of c.three) { w.hold = 0.1; w.spasm = null; }
+      if (shut && !c.shut) { c.shut = true; cue(race, 'cup'); c.spots = c.three.map((w) => [w.x, w.z]); }
+      // (One pair done: they really have changed places. On to the next.)
+      if (c.pair && (over || k > c.done)) {
+        const [i, j] = c.pair, [a, b] = [c.three[i], c.three[j]];
+        [a.x, a.z] = c.spots[i]; [b.x, b.z] = c.spots[j];
+        swapPlaces(race, a, b); c.three[i] = b; c.three[j] = a; c.pair = null; c.last = [i, j]; c.done = k;
+      }
+      if (shut && !over && k >= 0 && !c.pair) { let i; do i = Math.floor(race.rng() * 3); while (c.last && !c.last.includes(i)); const rest = [0, 1, 2].filter((n) => n !== i && !(c.last && c.last.includes(n))); c.pair = [i, race.rng.pick(rest)]; c.done = k; cue(race, 'slide'); }
+      const high = !shut ? 26 * (1 - ev.t / SHELL.down) ** 2 : over ? 26 * Math.max(0, (ev.t - SHELL.first - SHELL.move * SHELL.moves) / SHELL.up) ** 2 : 0;
+      c.three.forEach((w, n) => {
+        let [x, z] = shut ? c.spots[n] : [w.x, w.z];
+        if (c.pair && c.pair.includes(n)) {
+          // (Round one another, not through.)
+          const [tx, tz] = c.spots[c.pair[c.pair[0] === n ? 1 : 0]], e = u * u * (3 - 2 * u), dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz) || 1, out = 1.9 * Math.sin(Math.PI * e);
+          x += dx * e + (dz / d) * out; z += dz * e - (dx / d) * out;
+        }
+        if (shut && !over) { Object.assign(w, { x, z, hid: 0.1, lift: 0.01, spasm: null, queued: null }); } else if (over && w.hid) { w.hid = 0; w.lift = 0; w.stun = 0.5; }
+        ev.data.splice(n * 4, 4, x, z, high, w.idx);
+      });
+    },
+    end(race, ev) { for (const w of ev.cups.three) w.hid = 0; },
+    chosen: (race, ev) => (ev.data ? [ev.data[3], ev.data[7], ev.data[11]] : []) },
+
+  // Two worms' controls are crossed: each does what the other's told. (race.js, wired.) When they come apart it stings.
+  { key: 'wires', name: 'CROSSED WIRES', banner: 'CROSSED WIRES!', needs: 2, picks: (race, w) => w.human || !race.worms.some((o) => o.human && !o.out && !o.finished),
+    begin(race, ev, { live, pick }) {
+      const a = pick(live.filter((w) => this.picks(race, w))), far = (o) => (o.x - a.x) ** 2 + (o.z - a.z) ** 2, b = live.filter((o) => o !== a).reduce((m, o) => (far(o) < far(m) ? o : m));
+      ev.wires = ev.data = [a.idx, b.idx]; ev.len = 11;
+    },
+    end(race, ev) { for (const i of ev.data) { const w = race.worms[i]; w.queued = null; stun(race, w, 0.8); } cue(race, 'fizz', race.worms[ev.data[0]]); },
+    chosen: (race, ev) => ev.data || [] },
+
+  // The leader's nicked, for being in front. Bail's $10; otherwise it does its time.
+  { key: 'arrest', name: 'ARREST', banner: "YOU'RE UNDER ARREST!", visit: true, needs: 2, suits: (race, w) => w === leader(racing(race)),
+    deed(race, ev, w) {
+      const out = w.money >= BAIL;
+      if (out) w.money -= BAIL;
+      w.caged = out ? 1.2 : SENTENCE; w.spasm = null; ev.len = 2.2 + w.caged;
+      cue(race, out ? 'bail' : 'slam', w);
+    } },
+
+  // A claw on a cable comes down, picks somebody up and carries them on up the road; or drops them, which is how these
+  // machines make their money. It has two goes. (data: x, z, how high, whether it's shut.)
+  { key: 'claw', name: 'CLAW MACHINE', banner: 'CLAW MACHINE!', picks: (race, w) => grounded(w), slides: 'ppp.',
+    begin(race, ev, { live, pick }) {
+      const able = live.filter(grounded);
+      if (!able.length) return false;
+      ev.claw = { w: null, go: 0 }; ev.data = [0, 0, 40, 0]; ev.len = 60;
+      this.next(race, ev, pick(able));
+    },
+    next(race, ev, w) { ev.claw = { w, go: ev.claw.go + 1, t: 0, had: false, slips: race.rng() < 0.5 ? race.rng.range(0.4, 1.5) : Infinity, lat: 0 }; },
+    step(race, ev, dt, live) {
+      const c = ev.claw, { w } = c, d = ev.data, t = (c.t += dt), tr = race.track;
+      if (!c.had && !c.let) {
+        // Down onto its worm, wherever that squirms to.
+        const u = Math.min(1, t / CLAW.down);
+        d[0] = w.x; d[1] = w.z; d[2] = 0.9 + 32 * (1 - u) ** 2; d[3] = 0;
+        if (u < 1) return;
+        d[3] = 1; c.t = 0;
+        if (!onRoad(w) || popped(race, w) || slipped(race, w)) c.let = true; else { c.had = true; c.s = locate(tr, w.x, w.z, w.hint); cue(race, 'grab', w); }
+        return;
+      }
+      if (c.had) {
+        // Up, and along.
+        const going = Math.max(0, t - CLAW.up);
+        d[2] = 0.9 + CLAW.high * Math.min(1, t / CLAW.up);
+        ride(race, w, c.s.s + going * CLAW.speed, c.s.lat * (1 - Math.min(1, going)), d[2] - 0.6);
+        d[0] = w.x; d[1] = w.z;
+        if (going < CLAW.along && going < c.slips) return;
+        c.had = false; c.let = true; c.t = 0; d[3] = 0;
+        cue(race, going < c.slips ? 'let' : 'slip', w);
+        fly(race, w, 0.8, { secs: 0.55, from: d[2] - 0.6, lat: 1, dazed: going < c.slips ? 0 : 0.9 });
+        return;
+      }
+      d[2] += 34 * dt * Math.min(1, t);
+      if (t < 1.1) return;
+      const more = live.filter((o) => onRoad(o) && o !== w);
+      if (c.go < CLAW.goes && more.length) this.next(race, ev, race.rng.pick(more)); else ev.t = ev.len;
+    },
+    chosen: (race, ev) => (ev.claw && ev.claw.w ? [ev.claw.w.idx] : []) },
+
+  // It spins itself into a cocoon, and comes out with wings, and uses them.
+  { key: 'cocoon', name: 'METAMORPHOSIS', banner: 'METAMORPHOSIS!', picks: (race, w) => grounded(w),
+    begin(race, ev, { live, pick }) {
+      const able = live.filter(grounded);
+      if (!able.length) return false;
+      ev.data = [pick(able).idx]; ev.len = COCOON + 2.6;
+    },
+    step(race, ev) {
+      const w = race.worms[ev.data[0]];
+      if (ev.done || !w || w.out || w.finished || !grounded(w)) return;
+      if (ev.t < COCOON) { w.cocoon = 0.1; w.spasm = null; return; }
+      ev.done = true; w.cocoon = 0;
+      addGene(w.mut, GENE.wings);
+      race.events.push({ type: 'mutation', idx: w.idx, gene: GENE.wings });
+      cue(race, 'hatch', w);
+      fly(race, w, 26, { secs: 3, high: 5, lat: 0.4 });
+    },
+    chosen: (race, ev) => ev.data || [] },
+
+  // Scrubbed: everything that's stuck to it comes off, and it's left so soapy that nothing can hold it.
+  { key: 'bath', name: 'BATH TIME', banner: 'BATH TIME!', visit: true,
+    suits(race, w) { const dirty = (o) => o.scarlet || o.patch > 0 || o.glam || o.heat > 0.1 || o.splat > 0 || o.slow > 0 || o.mut[GENE.sticky] > 0; return dirty(w) || !racing(race).some(dirty); },
+    deed(race, ev, w) { Object.assign(w, { scarlet: false, patch: 0, glam: false, heat: 0, splat: 0, slow: 0, suds: 8 }); addGene(w.mut, GENE.sticky, -9); cue(race, 'scrub', w); } },
+
+  // Into the hat goes a worm...
+  { key: 'rabbit', name: 'HAT TRICK', banner: 'HAT TRICK!', visit: true, deed(race, ev, w) { w.bunny = 10; w.knot = 0; cue(race, 'poof', w); } },
 ];

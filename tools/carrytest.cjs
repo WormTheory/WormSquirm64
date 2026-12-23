@@ -48,7 +48,8 @@ const { chromium } = require('playwright');
   // Half a worm cut again makes two quarters.
   const halfIdx = await ws(() => window.__ws.race.worms.find((w) => w.cuts > 0).idx);
   await ws((i) => { const w = window.__ws.race.worms[i]; window.__ws.session.points[w.char + (w.pid ? 'b' + w.pid : '')] = 9; }, halfIdx);
-  await ws((i) => window.__ws.event('split', i), halfIdx); await page.waitForTimeout(4500); await shot('quarters');
+  // (With no items about: a worm that's been sprung into the air can't be cut.)
+  await ws((i) => { const r = window.__ws.race, w = r.worms[i]; for (const b of r.boxes) b.t = 999; Object.assign(w, { lift: 0, fall: 0, flight: null, tow: null }); window.__ws.event('split', i); }, halfIdx); await page.waitForTimeout(4500); await shot('quarters');
   check('cutting a half makes two quarters, ten worms in all', await ws((i) => { const r = window.__ws.race; return r.worms.length === 10 && r.worms[i].cuts === 2 && r.worms[9].cuts === 2 && r.worms.filter((w) => w.root === r.worms[i].root).length === 3 && !r.worms[9].human && !!r.worms[9].ai; }, halfIdx));
   check('and the points the half had are shared between the quarters', await ws((i) => { const r = window.__ws.race, k = (w) => w.char + (w.pid ? 'b' + w.pid : ''), p = window.__ws.session.points; return p[k(r.worms[i])] === 4.5 && p[k(r.worms[9])] === 4.5; }, halfIdx));
   // The beach, looking out to sea, for the island's shore.

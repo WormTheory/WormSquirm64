@@ -5,7 +5,7 @@ import { ease } from '../looks/build.js';
 import { lookOf } from '../looks/events/index.js';
 import { game } from './game.js';
 
-const GLANCE = 3.2, BACK = 10; // seconds spent looking up at something new in the sky; how far behind its worm a camera is
+const GLANCE = 3.2, BACK = 10; // seconds spent looking up at something new in the sky; how far behind its worm a camera is (unless it's been given a distance of its own, as the gallery does: tools/gallery.cjs)
 const far = new THREE.Vector3();
 const wide = new THREE.PerspectiveCamera(62, 4 / 3, 0.5, 900);
 
@@ -13,13 +13,13 @@ const wide = new THREE.PerspectiveCamera(62, 4 / 3, 0.5, 900);
 export function lookUp() { for (const p of game.stage.players) p.glance = GLANCE; }
 
 export function follow(p, dt) {
-  const { race, fx } = game.stage, me = race.worms[p.me], c = p.cam, k = 1 - Math.exp(-dt * 6), cp = Math.cos(c.pitch), look = lookOf(race);
+  const { race, fx } = game.stage, me = race.worms[p.me], c = p.cam, k = 1 - Math.exp(-dt * 6), cp = Math.cos(c.pitch), look = lookOf(race), back = p.back || BACK;
   // It follows a smoothed point, so a flop doesn't shake the whole picture. (A worm that's fallen off is watched from
   // where the hand will put it back.)
   const at = me.fall > 0 && me.pit ? centreNear(race.track, me.x, me.z) : me;
   c.fx += (at.x - c.fx) * k; c.fz += (at.z - c.fz) * k;
   p.camera.up.set(0, 1, 0);
-  p.camera.position.set(c.fx - Math.sin(c.yaw) * BACK * cp, 1.2 + BACK * Math.sin(c.pitch) + (me.lift || 0) * 0.5, c.fz - Math.cos(c.yaw) * BACK * cp);
+  p.camera.position.set(c.fx - Math.sin(c.yaw) * back * cp, 1.2 + back * Math.sin(c.pitch) + (me.lift || 0) * 0.5, c.fz - Math.cos(c.yaw) * back * cp);
   p.camera.lookAt(c.fx, 1.2 + (me.lift || 0), c.fz);
   if (p.glance > 0) {
     p.glance -= dt;

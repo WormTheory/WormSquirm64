@@ -10,7 +10,7 @@ import { stepStates } from './states.js';
 import { makeAi, stepAi } from './ai.js';
 import { makeBoxes, stepItems } from './items/index.js';
 import { stepThings } from './things/index.js';
-import { makeEvents, stepEvents } from './events/index.js';
+import { makeEvents, stepEvents, eventOn } from './events/index.js';
 import { stepBumps, stepChains } from './bumps.js';
 import { stepGround } from './ground.js';
 import { lineUp } from './carry.js';
@@ -23,6 +23,9 @@ const DRAW_AFTER = 7.5;    // and this long after the bird has eaten the last pl
 
 // Which way is forwards at a place on the road, as an angle: up the road, or down it while Reverse is on.
 export const forwards = (race, loc) => Math.atan2(loc.tx, loc.tz) + (race.weather.type === 'reverse' ? Math.PI : 0);
+
+// The worm that number i's controls work: its own, unless they've been crossed with somebody else's.
+const wired = (race, i) => { const pair = race.weather.wires; return !pair || !pair.includes(i) ? i : pair[pair[0] === i ? 1 : 0]; };
 
 // The worm that number i is part of now: itself, unless it's been fused into another (which may be in a third by now).
 export function bodyOf(race, i) {
@@ -56,9 +59,9 @@ export class Race {
 
   // Hands a worm to the computer (its player went away).
   toAi(i) { const w = this.worms[i]; if (!w.ai) { w.human = false; w.ai = makeAi(this.rng); } }
-  press(i, action) { if (this.state !== 'countdown') pressAction(this.worms[i], action); }
+  press(i, action) { if (this.state !== 'countdown') pressAction(this.worms[wired(this, i)], action); }
   // Where a player's camera is looking. The step turns this into where the worm aims.
-  setAim(i, yaw) { this.worms[i].look = yaw; }
+  setAim(i, yaw) { this.worms[wired(this, i)].look = yaw; }
 
   step(dt = STEP) {
     this.clock += dt;
@@ -68,21 +71,24 @@ export class Race {
       this.events.push({ type: 'go' });
     }
     stepEvents(this, dt);
-    this.stepWorms(dt);
-    stepBumps(this);
-    stepChains(this, dt);
-    stepGround(this, dt);
-    stepItems(this, dt);
-    stepThings(this, dt);
+    // (Fast forward: everything but the clock and the event goes round several times over.)
+    for (let k = eventOn(this).quick || 1; k > 0; k--) {
+      this.stepWorms(dt);
+      stepBumps(this);
+      stepChains(this, dt);
+      stepGround(this, dt);
+      stepItems(this, dt);
+      stepThings(this, dt);
+    }
     this.sortOrder();
     if (this.state === 'racing' && this.isOver()) { this.state = 'done'; this.events.push({ type: 'done' }); }
   }
 
   // Each worm's own move, and the computer's worms making up their minds.
   stepWorms(dt) {
-    const wx = this.weather, n = this.worms.length, wet = wx.type === 'rain' || wx.type === 'sprinkler', hot = wx.type === 'heat', back = wx.type === 'reverse';
+    const wx = this.weather, n = this.worms.length, { wet, hot } = eventOn(this), back = wx.type === 'reverse';
     for (const w of this.worms) {
-      w.wet = wet; w.hot = hot;
+      w.wet = !!wet; w.hot = !!hot;
       stepStates(w, dt);
       if (w.out) continue;
       if (w.finished && w.spot) {
@@ -92,7 +98,8 @@ export class Race {
       }
       let here = locate(this.track, w.x, w.z, w.hint);
       if (back) here = { ...here, tx: -here.tx, tz: -here.tz }; // (reverse: forwards is the other way)
-      if (w.ai) stepAi(w.ai, w, here, dt, this.rng);
+      const o = this.worms[wired(this, w.idx)];
+      if (w.ai) stepAi(w.ai, o, o === w ? here : locate(this.track, o.x, o.z, o.hint), dt, this.rng);
       // Looking generally the right way is as good as looking exactly the right way.
       // (In a mix-up everything's back to front: a worm goes the opposite way to where it looks. A computer worm
       // works that out after a few seconds; a player has to turn the camera round.)

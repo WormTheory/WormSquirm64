@@ -73,8 +73,8 @@ export function assistedAim(look, fwd) {
 function startSpasm(w, action, rng, rankFrac) {
   const r = rng();
   let err;
-  // (On hot sauce it's twice as wild.)
-  const wild = w.sauce > 0 ? 2 : 1;
+  // (On hot sauce it's twice as wild, and so is one covered in bees, or that can't see.)
+  const wild = w.sauce > 0 || w.bees > 0 || w.splat > 0 ? 2 : 1;
   if (r < TUNE.pGood) err = ((rng() + rng() + rng() - 1.5) / 1.5) * 0.75;
   else if (r < TUNE.pGood + TUNE.pSide) err = (rng() < 0.5 ? -1 : 1) * rng.range(0.9, 2.0);
   else err = Math.PI + rng.range(-0.5, 0.5);

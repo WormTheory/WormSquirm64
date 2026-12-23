@@ -17,6 +17,10 @@
 //   step(race, ev, dt, live)  every sixtieth of a second. live: the worms that aren't in the air, fallen or out (finished ones too)
 //   end(race, ev)             when it's over
 //   chosen(race, ev)          the numbers of the worms it's singled out, for the red triangles and the watching camera
+//   watch(race, dt)           every step of every race, whatever's on, for one that needs to know what's gone before
+//   wet, hot  true if worms get wet while it's on, or if the sun's beating down on them
+//   quick     how many times over the race goes for each step of the clock while it's on
+//   rolls     the one item that's in every box while it's on
 //   parts     instead of all that, the events it's made of, one after another; each: seconds for each part, if not its own time
 // How the other players in an online race are shown it (net/pack.js):
 //   ev.data   a list of numbers, which is sent as it is. Or, to keep it some other way:
@@ -34,6 +38,8 @@ import picture from './picture.js';
 
 export const EVENTS = [...sky, ...hand, ...pairs, ...beasts, ...road, ...strangers, ...picture];
 export const EVENT = Object.fromEntries(EVENTS.map((d) => [d.key, d]));
+export const eventOn = (race) => EVENT[race.weather.type] || NOTHING; // the entry for whatever's on
+const NOTHING = {}, WATCHING = EVENTS.filter((d) => d.watch);
 export const EVENT_KINDS = ['none', ...EVENTS.map((d) => d.key)]; // (their places in this list are how they're sent)
 
 // A visit from the hand: seconds for the whole of it, and when in it the deed is done.
@@ -109,8 +115,9 @@ export function begin(race, ev, force, target) {
 export function stepEvents(race, dt) {
   const ev = race.weather;
   stepFlights(race, dt); // (whatever threw them)
+  for (const d of WATCHING) d.watch(race, dt);
   // Baked worms recover once the sun's off them.
-  if (ev.type !== 'heat') for (const w of race.worms) if (w.heat > 0) w.heat = Math.max(0, w.heat - 0.12 * dt);
+  if (!eventOn(race).hot) for (const w of race.worms) if (w.heat > 0) w.heat = Math.max(0, w.heat - 0.12 * dt);
   if (ev.type === 'none') {
     // (Once nobody's left racing, nothing more happens: the score screen is left in peace.)
     if (!racing(race).length) { ev.omen = null; return; }

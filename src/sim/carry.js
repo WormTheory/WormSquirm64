@@ -16,7 +16,7 @@ export const gridSlot = (track, i) => pointAt(track, -3 - 2.2 * i, i % 2 ? -3 : 
 export const keyOf = (w) => w.char + (w.pid ? 'b' + w.pid : '');
 
 // What a record has besides char, human and pid. Plain numbers and yes-or-noes:
-const NUMBERS = { cuts: 7, money: 1e6, ...Object.fromEntries(STATE_KEYS.filter((k) => STATES[k].keep).map((k) => [k, 99])) }, FLAGS = ['out', 'scarlet', 'glam'];
+const NUMBERS = { cuts: 7, money: 1e6, ...Object.fromEntries(STATE_KEYS.filter((k) => STATES[k].keep).map((k) => [k, STATES[k].most])) }, FLAGS = ['out', 'scarlet', 'glam'];
 // ...its mutations, mut, and the other worms it's tied to, by their places in the list: chains (any number of them),
 // wed and fusedTo (-1 for nobody).
 
