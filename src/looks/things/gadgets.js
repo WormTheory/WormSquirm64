@@ -21,6 +21,8 @@ function breaker() {
 // The six sides of a die, as pictures. (Once it's stopped rolling, it's what it's stopped on whichever side it's looked at from.)
 const PIPS = [[[8, 8]], [[4, 4], [12, 12]], [[4, 4], [8, 8], [12, 12]], [[4, 4], [12, 4], [4, 12], [12, 12]], [[4, 4], [12, 4], [8, 8], [4, 12], [12, 12]], [[4, 3.5], [12, 3.5], [4, 8], [12, 8], [4, 12.5], [12, 12.5]]];
 const face = (n) => new THREE.MeshLambertMaterial({ map: canvasTex(16, 16, (c) => { c.fillStyle = '#fcfcf8'; c.fillRect(0, 0, 16, 16); c.strokeStyle = '#c8c8d4'; c.strokeRect(0.5, 0.5, 15, 15); c.fillStyle = n ? '#181820' : '#d81020'; for (const [x, y] of PIPS[n]) { c.beginPath(); c.arc(x, y, n ? 1.7 : 3, 0, 7); c.fill(); } }) });
+let sides = null; // (every die there is uses the same six)
+const six = () => { if (!sides) { sides = PIPS.map((_, n) => face(n)); for (const m of sides) m.userData.shared = true; } return sides; };
 
 export default {
   // The line, tight, and the hook and float half way along it.
@@ -48,7 +50,7 @@ export default {
     const dx = o.x - t.x, dz = o.z - t.z;
     m.rotation.y = Math.atan2(dx, dz); m.position.y = 0.05 * Math.sin(v.time * 40); rod(m.userData.rope, 0, 0.7, 2.1, 0, 0.75, Math.max(2.2, Math.hypot(dx, dz) + 0.3), 0.11);
   } },
-  die: { make: () => { const faces = PIPS.map((_, n) => face(n)), g = model(() => {}), cube = new THREE.Mesh(BOX, [2, 3, 0, 5, 1, 4].map((k) => faces[k])); cube.scale.setScalar(1.7); g.add(cube); g.userData = { cube, faces, mixed: cube.material }; return g; }, draw(m, t, v, n) {
+  die: { make: () => { const faces = six(), g = model(() => {}), cube = new THREE.Mesh(BOX, [2, 3, 0, 5, 1, 4].map((k) => faces[k])); cube.scale.setScalar(1.7); g.add(cube); g.userData = { cube, faces, mixed: cube.material }; return g; }, draw(m, t, v, n) {
     const { cube, faces, mixed } = m.userData;
     if (n) { cube.material = faces[n - 1]; cube.rotation.set(0, across(t, v) + 0.35, 0); cube.position.y = 0.85; return; }
     cube.material = mixed; cube.rotation.set(v.time * 11, v.time * 5, v.time * 8); cube.position.y = 1.2 + 1.5 * Math.abs(Math.sin(v.time * 8));

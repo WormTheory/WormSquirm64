@@ -33,6 +33,18 @@ function ribbon(tr, offA, offB, yA, yB, vLen, mat) {
   return new THREE.Mesh(g, mat);
 }
 
+// Whatever comes between a camera and its worm goes full of holes, a dot at a time, and then altogether: a tree on the inside of
+// a bend would fill the whole picture. (A camera is ten metres behind its worm.)
+const CLEAR = 6.5, WHOLE = 10; // metres from the camera at which there's nothing left of it, and at which it's all there
+const holes = (mat) => {
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vNear;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvNear = -mvPosition.z;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNear;\nfloat dots(vec2 a) { a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (dots(gl_FragCoord.xy * .5) * .25 + dots(gl_FragCoord.xy) + .03 > (vNear - ${CLEAR.toFixed(1)}) / ${(WHOLE - CLEAR).toFixed(1)}) discard;`);
+  };
+  return mat;
+};
+
 // Flat cut-outs that always face the camera. Each: [width, height, how to draw it on a 32x48 canvas].
 const PROPS = {
   tree: [0.67, [6, 10], (c) => {
@@ -204,7 +216,7 @@ export function buildWorld(tr) {
   // Things standing around, kept clear of the road.
   for (const [kind, count] of th.props) {
     const [aspect, [h0, h1], draw] = PROPS[kind];
-    const mat = new THREE.SpriteMaterial({ map: canvasTex(32, 48, (c) => { c.clearRect(0, 0, 32, 48); draw(c); }), alphaTest: 0.5 });
+    const mat = holes(new THREE.SpriteMaterial({ map: canvasTex(32, 48, (c) => { c.clearRect(0, 0, 32, 48); draw(c); }), alphaTest: 0.5 }));
     for (let i = 0, made = 0; i < count * 6 && made < count; i++) {
       const x = rng.range(-95, 95), z = rng.range(-85, 85), l = locate(tr, x, z, -1);
       if (Math.hypot(x - tr.px[l.i], z - tr.pz[l.i]) < tr.hw + 4) continue;
@@ -230,12 +242,4 @@ export function buildWorld(tr) {
     scene.add(hill);
   }
   return scene;
-}
-
-// Frees what a scene holds on the graphics card, when a race is thrown away.
-export function disposeWorld(scene) {
-  scene.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    for (const m of [].concat(o.material || [])) { if (m.map) m.map.dispose(); m.dispose(); }
-  });
 }

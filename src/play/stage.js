@@ -5,7 +5,8 @@ import { Race } from '../sim/race.js';
 import { TRACKS } from '../sim/track.js';
 import { MirrorRace } from '../net/mirror.js';
 import { PICKABLE, charOf } from '../characters.js';
-import { buildWorld, disposeWorld } from '../looks/scenery.js';
+import { buildWorld } from '../looks/scenery.js';
+import { scrap } from '../looks/build.js';
 import { WormView } from '../looks/wormview.js';
 import { RoadView } from '../looks/roadview.js';
 import { lookOf } from '../looks/events/index.js';
@@ -31,7 +32,7 @@ function aerial(tr) {
 // number, spectator }]. mirror: true for a guest, whose race only shows what the host sends.
 export function setupRace(trackIdx, racers, locals, mirror) {
   const old = game.stage, { chicks } = game.carry, trackDef = TRACKS[trackIdx];
-  if (old) { disposeWorld(old.scene); old.players.forEach((p) => p.hud.remove()); }
+  if (old) { scrap(old.scene); old.players.forEach((p) => p.hud.remove()); }
   const race = mirror ? new MirrorRace({ trackDef, racers, chicks })
     : new Race({ trackDef, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, racers, chicks, events: !!settings.events && locals.length > 0, eventFreq: settings.eventFreq || 5, eventKinds: allowedEvents() });
   const scene = buildWorld(race.track), views = race.worms.map((w) => wormView(w, scene)), fx = new RoadView(scene, race);

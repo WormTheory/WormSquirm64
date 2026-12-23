@@ -5,6 +5,8 @@ import { WHITE, joint, jointed, pair, times, puffs } from './parts.js';
 
 const SIDE = Math.PI / 2, col = (hex) => new THREE.Color(hex);
 const CURL = new THREE.TorusGeometry(1, 0.42, 5, 10, 4.4);
+// A round pool of light: bright in the middle, and nothing at the edge.
+const POOL = new THREE.CircleGeometry(1, 20); POOL.setAttribute('color', new THREE.BufferAttribute(new Float32Array(POOL.attributes.position.count * 3).fill(1, 0, 3), 3));
 
 export default {
   // A stag's, and a stag to be proud of.
@@ -86,6 +88,6 @@ export default {
       list.forEach((j, k) => { j.rotation.x = k ? 0.42 : 0.1; });
       return (t) => { rod.rotation.x = 0.1 * Math.sin(t * 5); rod.rotation.z = 0.12 * Math.sin(t * 3.7); const f = 1 + 0.08 * Math.sin(t * 8); bulb.scale.setScalar(f); };
     });
-    b.put(0, (g) => { const pool = mark(0xfff0a0, { transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }); g.add(pool); return (t, w) => { pool.position.y = -g.position.y / g.scale.y + 0.14; pool.scale.setScalar(8.5 + 0.3 * Math.sin(t * 8)); pool.visible = !(w.lift > 0); }; }, { level: true });
+    b.put(0, (g) => { const pool = mark(0xffe890, { transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true }); pool.geometry = POOL; g.add(pool); return (t, w) => { pool.position.y = -g.position.y / g.scale.y + 0.14; pool.scale.setScalar(11 + 0.4 * Math.sin(t * 8)); pool.visible = !(w.lift > 0); }; }, { level: true });
   } },
 };

@@ -4,7 +4,7 @@ import { part, both, BLACK, BALL } from '../build.js';
 
 export const HOOP = new THREE.TorusGeometry(1, 0.09, 4, 9), GEM = new THREE.OctahedronGeometry(1, 0);
 export const WHITE = new THREE.MeshLambertMaterial({ color: 0xffffff });
-WHITE.userData.shared = true;
+for (const o of [HOOP, GEM, WHITE]) o.userData.shared = true;
 
 // A joint: an empty group at a place, for things to hang from and be swung by.
 export const joint = (g, x = 0, y = 0, z = 0) => { const j = new THREE.Group(); j.position.set(x, y, z); g.add(j); return j; };

@@ -1,6 +1,6 @@
 // What's going on: the one thing that everything in this folder shares.
 import { Carry } from '../sim/carry.js';
-import { disposeWorld } from '../looks/scenery.js';
+import { scrap } from '../looks/build.js';
 
 export const game = {
   phase: 'menu',         // 'menu' (worms go round behind the menus), 'race', 'paused', 'after' (the results are up), 'ceremony', 'after-ceremony'
@@ -16,7 +16,7 @@ export const game = {
 // Everything that's stuck to the worms comes off, and nobody's been eaten.
 export function resetCarry() {
   game.carry = new Carry();
-  if (game.nest) { disposeWorld(game.nest.scene); game.nest = null; }
+  if (game.nest) { scrap(game.nest.scene); game.nest = null; }
 }
 export const race = () => game.stage.race;
 // Whether a worm belongs to somebody playing on this screen.

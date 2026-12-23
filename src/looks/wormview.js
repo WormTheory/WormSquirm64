@@ -7,7 +7,7 @@ import { MUTATIONS, segsOf, girthOf, noGenes } from '../sim/genes/index.js';
 import { centreNear } from '../sim/track.js';
 import { FALL_TIME, DROP_PART, OUT_TIME, LIE_PART, BITE_TIME, BITE_LIE, PLASTER_PART, carried } from '../sim/acts.js';
 import { SWALLOW } from '../sim/items/list.js';
-import { lam, part, melt, BLACK, BALL } from './build.js';
+import { lam, part, melt, scrap, BLACK, BALL } from './build.js';
 import { marks, accessory, wolfKit } from './trimmings.js';
 import GENE_LOOKS from './genes/index.js';
 import { STATE_LOOKS, STAND_INS } from './states.js';
@@ -111,7 +111,7 @@ export class WormView {
     if (sig === this.sig) return;
     this.sig = sig;
     this.girth = girthOf(mut); this.resize(segsOf(mut));
-    for (const p of this.grown) { this.body.remove(p.obj); p.obj.traverse((o) => { if (o.isMesh && o.geometry.attributes.color) o.geometry.dispose(); }); }
+    for (const p of this.grown) { this.body.remove(p.obj); scrap(p.obj, this.mats); }
     this.pieces = this.pieces.filter((p) => !this.grown.includes(p)); this.grown = []; this.plain();
     this.base = this.colours.map((c) => c.clone()); this.burnt = -1; // (so that it's painted again)
     const looks = MUTATIONS.map((g, i) => [GENE_LOOKS[g.key] || NO_LOOK, mut[i]]).filter(([, n]) => n > 0);
@@ -158,7 +158,7 @@ export class WormView {
 
   // Takes over from another model of the same worm, lying just as it was. And takes itself away for good.
   follow(v, w) { this.reset(w); if (v.n === this.n) { this.px.set(v.px); this.pz.set(v.pz); } this.seen = v.seen; this.taps = v.taps; return this; }
-  remove() { this.group.parent.remove(this.group); }
+  remove() { this.group.parent.remove(this.group); scrap(this.group); }
 
   // Lays the body out in a straight line behind the head.
   reset(w) {

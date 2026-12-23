@@ -29,6 +29,15 @@ export function rod(m, ax, ay, az, bx, by, bz, thick = 0.1) {
 export const mark = (color, o) => { const m = new THREE.Mesh(DISC, lit(color, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, ...o })); m.rotation.x = -Math.PI / 2; m.position.y = 0.05; return m; };
 export const ease = (u) => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k); };
 
+// Frees what a model (or a whole scene) holds on the graphics card, once it's been taken away for good. Shapes and paints that
+// others are using too stay: the ones marked shared, and any in keep.
+export function scrap(g, keep = []) {
+  g.traverse((o) => {
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) if (!m.userData.shared && !keep.includes(m)) { if (m.map) m.map.dispose(); m.dispose(); }
+  });
+}
+
 // Melts a model that never moves within itself down to a single shape (or two, if some of it's lit and some isn't), so
 // that it costs next to nothing to draw however many bits it's made of. Anything see-through, with a picture on it, or
 // painted in something that changes (its material's userData.live) is left as it was.

@@ -9,7 +9,7 @@ import { VISIT } from '../sim/events/index.js';
 import { THING } from '../sim/things/index.js';
 import { CHAIN } from '../sim/events/pairs.js';
 import { seesInDark } from '../sim/genes/index.js';
-import { lam, lit, BOX, DISC } from './build.js';
+import { lam, lit, scrap, BOX, DISC } from './build.js';
 import { makeItemBox } from './itembox.js';
 import { makeHand } from './beasts.js';
 import THING_LOOKS from './things/index.js';
@@ -69,7 +69,7 @@ export class RoadView {
   }
   drop(name) {
     this.scene.remove(this.specials[name].obj);
-    this.specials[name].obj.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.material && !o.material.userData.shared) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+    scrap(this.specials[name].obj);
     delete this.specials[name];
   }
   // Turns a model to face the way it's moved since the last picture.

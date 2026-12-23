@@ -86,11 +86,18 @@ export class Ceremony {
     for (const s of this.spots) if (s.e.gone) { s.view.group.position.y = s.h + 0.55 + 0.22 * Math.sin(this.t * 2.2); for (const sh of s.view.shadows) sh.visible = false; }
   }
 
-  // The camera: back from the podium to take it all in, or up close in front of whoever's speaking.
+  // The camera: back from the podium to take it all in, or up close in front of whoever's speaking: near enough that they
+  // fill the picture between the medal over them and the words under them, and no nearer, however high they rear up.
   aim(dt = 0.016) {
     const s = this.stage < 0 || this.over ? null : this.spots[this.order[this.stage]], sway = Math.sin(this.t * 0.5);
+    if (s) {
+      const top = Math.max(...s.view.meshes.map((m) => m.position.y + m.scale.y)) + 0.5;
+      if (this.on !== s) { this.on = s; this.tall = top; }
+      this.tall += (top - this.tall) * (1 - Math.exp(-(top > this.tall ? 7 : 0.5) * dt)); // (it's quick to back off, and slow to come in again)
+    }
+    const back = s ? Math.max(6.5, (this.tall + 0.3) / 0.46) : 0, eye = s ? s.h + this.tall / 2 - 0.05 * back : 0; // (at that distance the picture's 0.89 times as high as it is away, and about half of that is free)
     const want = s
-      ? [s.x + this.fx * 6.5 + this.nx * sway * 1.2, s.h + 2.4, s.z + this.fz * 6.5 + this.nz * sway * 1.2, s.x, s.h + 0.7, s.z]
+      ? [s.x + this.fx * back + this.nx * sway * 1.2, eye + 1.7, s.z + this.fz * back + this.nz * sway * 1.2, s.x, eye, s.z]
       : [this.cx + this.fx * 15 + this.nx * sway * 3, 5.5, this.cz + this.fz * 15 + this.nz * sway * 3, this.cx, 1.6, this.cz];
     if (!this.cam) this.cam = want;
     const k = 1 - Math.exp(-4 * dt);
