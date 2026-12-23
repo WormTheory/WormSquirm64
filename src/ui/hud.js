@@ -187,7 +187,7 @@ export class PlayerHud {
       text(name, X + W / 2, iy + is * 0.45, is, '#fff', 'center');
     }
     if (this.bannerT > 0 && EVENT[kind] && !big && Math.floor(this.bannerT * 6) % 2 === 0) {
-      const { banner } = EVENT[kind], es = Math.min(m * 0.16, (W * 0.9) / (banner.length * 0.62)), ey = Y + H * 0.2;
+      const { banner } = EVENT[kind], es = Math.min(m * 0.16, (W * 0.9) / (banner.length * 0.62)), ey = Y + H * (look.named || 0.2);
       text(banner, X + W / 2, ey, es, fade(ey, es, '#ffffff', '#ff5a1c'), 'center');
     }
     border();

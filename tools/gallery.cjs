@@ -20,7 +20,7 @@ const WHEN = { HOOK: [0.2, 0.4], JETPACK: [1, 1.7], POGO: [1, 1.9], KEY: [0.6, 2
 const LAST = ['crown', 'bus']; // (events that come for whoever's at the back)
 
 (async () => {
-  const [url, out, what, ...names] = process.argv.slice(2);
+  const [url, out, what, ...names] = process.argv.slice(2); // (COURSE=7, say, before the command, for another course than the first)
   const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 640, height: 400 } }), errs = [];
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   page.on('pageerror', (e) => errs.push(e.message));
@@ -28,7 +28,7 @@ const LAST = ['crown', 'bus']; // (events that come for whoever's at the back)
   await page.goto(url); await page.waitForTimeout(700);
   // (A race of eight that's been going a while, stopped, with the player in front, or at the back.)
   const race = async (secs, back) => {
-    await ws(() => { window.__ws.quick(1, 0); window.__ws.game.phase = 'paused'; });
+    await ws((course) => { window.__ws.quick(1, course); window.__ws.game.phase = 'paused'; }, Number(process.env.COURSE) || 0);
     return ws(([secs, back]) => {
       const { race: r, G, turn } = window.__ws, me = G.players[0].me; r.weather.on = false; r.weather.next = Infinity;
       for (const w of r.worms) if (w.idx !== me) w.lazy = 1;

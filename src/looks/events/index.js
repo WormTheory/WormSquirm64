@@ -19,6 +19,7 @@
 //   song     what it does to the music (sound/music.js, songBend)
 //   held(g)  for a visit from the hand: puts what it brings into its fingers; soft: true if it's held out, not struck with
 //   overlay(pen, ev, race, me)  draws over each player's part of the picture (see screen.js); me is the number of their worm
+//   named    how far down the picture its name comes up (0 to 1), if there's something in the way at the usual place, 0.2
 //   camera(cam, v, ev, race, me)  shakes, tilts or moves each player's camera once it's been aimed
 //   glance(v, cam, out)  something every player's camera looks up at for a moment as the event starts: puts where it is in out
 //   draw(v, ev, race)  puts its models where they go, each time the picture's drawn. v is the RoadView (../roadview.js):

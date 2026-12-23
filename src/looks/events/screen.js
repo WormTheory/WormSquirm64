@@ -106,6 +106,6 @@ export function advert({ c, X, Y, W, H, m, text, fade }, ev) {
   c.textBaseline = 'top'; draw(c, cx, cy + m * 0.02 * Math.sin(t * 5), m * 0.2, t);
   const big = Math.min(m * 0.17, (W * 0.94) / (name.length * 0.74)) * (1 + 0.04 * Math.sin(t * 9)), top = Y + H * 0.05, small = Math.min(m * 0.066, (W * 0.94) / (line.length * 0.72));
   c.textBaseline = 'top'; text(name, X + W / 2, top, big, fade(top, big, '#ffffff', '#ffe24a'), 'center');
-  if (t > 1.6) text(line, X + W / 2 + Math.max(0, 2 - t) * W * 2, top + big * 1.25, small, '#fff', 'center');
-  if (t > 3.4 && Math.floor(t * 5) % 2) text('CALL NOW', cx, Y + H * (tall ? 0.5 : 0.84), m * 0.075, '#ffe24a', 'center');
+  if (t > 2.6) text(line, X + W / 2 + Math.max(0, 3 - t) * W * 2, top + big * 1.25, small, '#fff', 'center');
+  if (t > 4.2 && Math.floor(t * 5) % 2) text('CALL NOW', cx, Y + H * (tall ? 0.5 : 0.84), m * 0.075, '#ffe24a', 'center');
 }

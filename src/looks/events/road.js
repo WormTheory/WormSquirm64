@@ -97,7 +97,7 @@ export default {
     const m = v.get('snowball', makeSnowball); m.position.set(x, r * 0.95, z); m.rotation.y = yaw; m.scale.setScalar(r); m.userData.ball.rotation.x = roll;
   }, camera(cam, v, ev) { if (ev.data[3] > 0) cam.position.y += 0.05 * ev.data[3] * Math.sin(v.time * 60); } },
   // (The kerbs light up the colour the light is.)
-  lights: { wash: (ev) => (ev.data[0] ? 'rgba(230,0,0,.13)' : null), sting: [392, 392, 392, 784], cues: { red: buzzer, green: ding, caught: raspberry }, overlay: trafficLight, draw(v, ev, race) {
+  lights: { wash: (ev) => (ev.data[0] ? 'rgba(230,0,0,.13)' : null), sting: [392, 392, 392, 784], cues: { red: buzzer, green: ding, caught: raspberry }, named: 0.34, overlay: trafficLight, draw(v, ev, race) {
     const tr = race.track, g = v.made('kerbs', 1, () => { const mat = paint({ color: 0xffffff }, 4), g = new THREE.Group(); for (const s of [-1, 1]) g.add(strip(tr, 0, tr.length, s * (tr.hw - 0.9), s * tr.hw, mat, { y: 0.06 })); return g; }), red = ev.data[0] > 0;
     g.children[0].material.color.setHex(red ? (Math.floor(v.time * 6) % 2 ? 0xff1808 : 0xc00800) : 0x20e040);
   } },
