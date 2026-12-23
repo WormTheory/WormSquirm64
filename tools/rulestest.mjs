@@ -10,10 +10,11 @@ import { STATES } from '../src/sim/states.js';
 import { THINGS } from '../src/sim/things/index.js';
 import { Carry, keyOf } from '../src/sim/carry.js';
 import { EVENT_LOOKS } from '../src/looks/events/index.js';
-import GENE_LOOKS from '../src/looks/genes.js';
+import GENE_LOOKS from '../src/looks/genes/index.js';
 import THING_LOOKS from '../src/looks/things.js';
 import { STATE_LOOKS } from '../src/looks/states.js';
 import { ITEM_SOUNDS } from '../src/sound/items.js';
+import { DEED_SOUNDS, LUNGE_SOUNDS } from '../src/sound/genes.js';
 import { MirrorRace } from '../src/net/mirror.js';
 import { snapshot } from '../src/net/pack.js';
 import { make, put, run, start, item, outBy, has, check, done, WORMBOW } from './bench.mjs';
@@ -29,7 +30,7 @@ import { make, put, run, start, item, outBy, has, check, done, WORMBOW } from '.
   all('every item has a name, and a noise of its own', ITEMS.filter((k, i) => !ITEM_NAMES[i] || (k !== 'ZAP' && !ITEM_SOUNDS[k]))); // (lightning's noise comes from the lightning)
   all('every mutation has a name, and shows on the worm', MUTATIONS.filter((g) => !g.name || !(GENE_LOOKS[g.key] || g.length || g.girth)).map((g) => g.key));
   all('everything that can be left on the road can be seen', THINGS.filter((k) => !THING_LOOKS[k]));
-  all('no look, or noise, is for something that isn\'t there', [[EVENT_LOOKS, keys], [GENE_LOOKS, GENES], [THING_LOOKS, THINGS], [STATE_LOOKS, Object.keys(STATES)], [ITEM_SOUNDS, ITEMS]].flatMap(([looks, l]) => Object.keys(looks).filter((k) => !l.includes(k))));
+  all('no look, or noise, is for something that isn\'t there', [[EVENT_LOOKS, keys], [GENE_LOOKS, GENES], [THING_LOOKS, THINGS], [STATE_LOOKS, Object.keys(STATES)], [ITEM_SOUNDS, ITEMS], [DEED_SOUNDS, GENES], [LUNGE_SOUNDS, GENES]].flatMap(([looks, l]) => Object.keys(looks).filter((k) => !l.includes(k))));
   all('whatever shows on a worm is told to guests', Object.keys(STATE_LOOKS).filter((k) => !STATES[k].tell));
 }
 

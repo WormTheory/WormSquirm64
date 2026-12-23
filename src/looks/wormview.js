@@ -1,5 +1,5 @@
 // How a worm looks: a chain of balls dragged behind the head, with a different wobble laid over it for each action.
-// None of this affects where the worm goes. What's put on the body is in tables of its own: genes.js (mutations),
+// None of this affects where the worm goes. What's put on the body is in tables of its own: genes/ (mutations),
 // states.js (what shows while something's the matter with it), trimmings.js (hats, plasters and the like).
 import * as THREE from '../../vendor/three.module.min.js';
 import { CHARS } from '../characters.js';
@@ -8,7 +8,7 @@ import { centreNear } from '../sim/track.js';
 import { FALL_TIME, DROP_PART, OUT_TIME, LIE_PART, BITE_TIME, BITE_LIE, PLASTER_PART, carried } from '../sim/acts.js';
 import { lam, part, melt, BLACK, BALL } from './build.js';
 import { marks, accessory, wolfKit } from './trimmings.js';
-import GENE_LOOKS from './genes.js';
+import GENE_LOOKS from './genes/index.js';
 import { STATE_LOOKS, STAND_INS } from './states.js';
 import { DANCES } from './dances.js';
 import { lookOf } from './events/index.js';
@@ -16,7 +16,7 @@ import { lookOf } from './events/index.js';
 const SEGS = 10, GAP = 0.5;
 const ANIM = 0.65; // seconds one press's wobble lasts, however short the lunge under it
 const CROWN = 0.85; // how far above the middle of the head a hat sits
-const DISC = new THREE.CircleGeometry(1, 8), SHADOW = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
+const CUBE = new THREE.BoxGeometry(1.7, 1.7, 1.7), DISC = new THREE.CircleGeometry(1, 8), SHADOW = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
 const BROWN = new THREE.Color(0x7a4a22), FUR = new THREE.Color(0x2e2420), WHITE = new THREE.Color(0xffffff);
 const NO_GENES = noGenes(), NO_LOOK = {}, UP = new THREE.Vector3(), ADD = new THREE.Color();
 
@@ -47,7 +47,8 @@ export class WormView {
     this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body); scene.add(this.group); this.others = {};
     this.n = 0; this.balls = []; this.shades = [];              // every ball and shadow made so far
     this.px = new Float32Array(0); this.pz = new Float32Array(0); // where each ball has been dragged to
-    this.sig = null; this.girth = 1; this.stand = 0; this.plasters = 0; this.wolf = false; this.glows = [];
+    this.sig = null; this.girth = 1; this.plasters = 0; this.wolf = false;
+    this.plain();
     this.pieces = []; this.grown = []; this.worn = {};           // everything it's wearing; the mutations' share; and what's been made for each state
     this.makeHead();
     this.resize(SEGS);
@@ -59,6 +60,11 @@ export class WormView {
     part(head, BALL, this.mats[0]);
     this.eyes = [-1, 1].map((s) => { const eye = part(head, BALL, new THREE.MeshLambertMaterial({ color: 0xffffff }), s * 0.38, 0.42, 0.7, 0.3); part(head, BALL, BLACK, s * 0.4, 0.46, 0.95, 0.15); return eye; });
   }
+
+  // An ordinary body, with nothing that mutations do to one. (genes/index.js has what each of these is.)
+  plain() { this.stand = 0; this.bob = 0; this.neck = 0; this.turned = false; this.boxy = false; this.clear = 1; this.squash = 1; this.glows = []; this.swells = []; this.stretches = []; }
+  // How much bigger than usual one of its balls is.
+  swell(i, w, time) { let k = 1; for (const fn of this.swells) k *= fn(i, this.n, w, time); return k; }
 
   // How many balls long it is. The two small ones at the tail are always the same two: new ones go in ahead of them.
   resize(n) {
@@ -104,7 +110,7 @@ export class WormView {
     this.sig = sig;
     this.girth = girthOf(mut); this.resize(segsOf(mut));
     for (const p of this.grown) { this.body.remove(p.obj); p.obj.traverse((o) => { if (o.isMesh && o.geometry.attributes.color) o.geometry.dispose(); }); }
-    this.pieces = this.pieces.filter((p) => !this.grown.includes(p)); this.grown = []; this.glows = []; this.stand = 0;
+    this.pieces = this.pieces.filter((p) => !this.grown.includes(p)); this.grown = []; this.plain();
     this.base = this.colours.map((c) => c.clone()); this.burnt = -1; // (so that it's painted again)
     const looks = MUTATIONS.map((g, i) => [GENE_LOOKS[g.key] || NO_LOOK, mut[i]]).filter(([, n]) => n > 0);
     for (const [look] of looks) if (look.paint) this.base.forEach(look.paint);
@@ -112,8 +118,16 @@ export class WormView {
     for (const [look, n] of looks) {
       if (look.grow) look.grow(b, n);
       if (look.glow) this.glows.push(look.glow);
+      if (look.swell) this.swells.push(look.swell);
+      if (look.stretch) this.stretches.push(look.stretch);
       if (look.stand) this.stand = Math.max(this.stand, look.stand * this.girth);
+      if (look.bob) this.bob = look.bob;
+      if (look.neck) this.neck = look.neck * n;
+      if (look.clear) this.clear = Math.min(this.clear, look.clear);
+      this.turned = this.turned || !!look.turned; this.boxy = this.boxy || !!look.boxy;
     }
+    this.balls.forEach((m, i) => { const ball = i ? m : m.children[0]; ball.geometry = this.boxy ? CUBE : BALL; if (i) m.rotation.set(0, 0, 0); });
+    for (const m of this.mats) if (m.opacity !== this.clear) { m.opacity = this.clear; m.transparent = this.clear < 1; m.depthWrite = this.clear > 0.5; m.needsUpdate = true; }
   }
 
   // Puts everything it's wearing where its ball of the body is this frame, turned to lie along the body (the balls
@@ -128,10 +142,10 @@ export class WormView {
       obj.visible = i >= 0 && i < n && (p.seg < 0 || p.every || i < Math.max(6, n - 2)) && (!p.on || !!p.on(w, this)) && (!p.when || !!p.when(w));
       if (!obj.visible) continue;
       const m = this.meshes[i], size = p.big ? head.scale.x : m.scale.x;
-      obj.position.copy(m.position); obj.scale.setScalar(size);
+      obj.position.copy(m.position); obj.scale.set(size, size * this.squash, size); // (flattened, and so's everything it has on)
       if (i === 0 && !p.level) {
         obj.quaternion.copy(head.quaternion);
-        if (p.high !== undefined) { obj.position.add(UP.set(0, stack * size, 0).applyQuaternion(head.quaternion)); stack += p.high; }
+        if (p.high !== undefined) { obj.position.add(UP.set(0, stack * size * this.squash, 0).applyQuaternion(head.quaternion)); stack += p.high; }
       } else {
         const f = this.meshes[Math.max(0, i - 1)].position, r = this.meshes[Math.min(n - 1, i + 1)].position;
         obj.rotation.set(0, Math.atan2(f.x - r.x, f.z - r.z) + (p.turn || 0), 0);
@@ -155,20 +169,22 @@ export class WormView {
   // A worm that has finished stops where it is and does its own victory dance until the race ends.
   celebrate(w, time) {
     const dt = this.lastT === null ? 0 : Math.min(0.1, Math.max(0, time - this.lastT));
-    this.lastT = time; this.winT += dt; this.wolf = false; this.flash = 0; this.plasters = w.patch || 0;
+    this.lastT = time; this.winT += dt; this.wolf = false; this.squash = 1; this.flash = 0; this.plasters = w.patch || 0;
     this.standIn(w, null);
     this.shine(w, time, false);
     // (tight: on the podium there's less room, and the dance is kept closer in. A piece of a worm dances the same dance at its own size.)
     const pose = DANCES[this.kind] || DANCES[0], small = pieceSize(w), tight = this.tight || 1, head = this.meshes[0];
     for (let i = 0; i < this.n; i++) {
       const [x0, y0, z0] = pose(i, this.winT, this.rad[i]), x = w.x + x0 * small * tight, y = y0 * small, z = w.z + z0 * small * tight, r = this.rad[i] * small;
-      this.meshes[i].position.set(x, y + this.stand * small, z); this.meshes[i].scale.setScalar(r * this.girth);
+      const m = this.meshes[i], fat = this.swell(i, w, time);
+      m.position.set(x, y + (this.stand + (fat - 1) * this.rad[i]) * small + (i ? 0 : this.neck * r * this.girth), z); m.scale.setScalar(r * this.girth * fat);
+      if (this.boxy && i) m.rotation.y = Math.atan2(this.px[i - 1] - x, this.pz[i - 1] - z);
       this.px[i] = x; this.pz[i] = z;
       this.shade(i, x, z, r * Math.max(0.35, 1 - (y - r) * 0.25), true);
     }
     // The head faces the way the body leads, or the camera's usual side when it's standing straight up.
     const hx = this.px[0] - this.px[1], hz = this.pz[0] - this.pz[1];
-    head.rotation.set(0, Math.hypot(hx, hz) > 0.05 ? Math.atan2(hx, hz) : 0, 0);
+    head.rotation.set(0, (Math.hypot(hx, hz) > 0.05 ? Math.atan2(hx, hz) : 0) + (this.turned ? Math.PI : 0), 0);
     this.dress(w, time);
   }
   // Shows whatever stands in for the worm's own body while it's in the given state (or the body, if there's nothing or no state).
@@ -191,7 +207,9 @@ export class WormView {
     else if (w.shrunk > 0) c.setRGB(0.05, 0.12, 0.4); // (struck by lightning: small and a bit blue)
     else if (w.slow > 0) c.setRGB(0.25, 0.3, 0.02);    // (stuck in glue: a sickly yellow-green)
     else if (w.haunt > 0) c.setRGB(0.12, 0.16, 0.36);  // (a ghost on it: cold)
-    else { c.setRGB(0.18 * Math.min(1, w.heat || 0), 0, 0); for (const glow of this.glows) { ADD.setRGB(0, 0, 0); glow(ADD, time, w); c.add(ADD); } }
+    else if (w.frozen > 0) c.setRGB(0.16, 0.34, 0.5);  // (frozen stiff)
+    else if (w.pale > 0) c.setRGB(0.42, 0.42, 0.5);    // (as white as a sheet: something's been at it)
+    else { c.setRGB(0.18 * Math.min(1, w.heat || 0), 0, 0); for (const glow of this.glows) { ADD.setRGB(0, 0, 0); glow(ADD, time, w, this.base[0]); c.add(ADD); } }
     this.mats[1].emissive.copy(c); this.mats[2].emissive.copy(c);
     const burnt = wolf ? 2 : w.fall > 0 && w.dead ? 0.75 : Math.round(0.5 * Math.min(1, w.heat || 0) * 20) / 20;
     if (burnt !== this.burnt) { this.burnt = burnt; this.mats.forEach((m, k) => m.color.copy(this.base[k]).lerp(burnt === 2 ? FUR : BROWN, burnt === 2 ? 0.82 : burnt)); }
@@ -209,7 +227,10 @@ export class WormView {
     const look = race ? lookOf(race) : NO_LOOK, bitten = w.fall > 0 && w.bit, px = this.px, pz = this.pz;
     // (A were-wolf-worm is bigger. While it's changing, to or from, it flickers between the two.)
     const wolf = this.wolf = w.wolf > 0 ? !(w.howl > 0) || Math.floor(time * 14) % 2 === 0 : w.howl > 0 && Math.floor(time * 14) % 2 === 0;
-    const small = (w.shrunk > 0 ? 0.55 : 1) * (wolf ? 1.3 : 1) * (w.giant > 0 ? 1.9 : 1) * pieceSize(w), flat = w.flat > 0 || (w.fall > 0 && w.dead), gap = GAP * small * (w.knot > 0 ? 0.28 : 1); // (tied in a knot, it's all in a bunch)
+    const small = (w.shrunk > 0 ? 0.55 : 1) * (wolf ? 1.3 : 1) * (w.giant > 0 ? 1.9 : 1) * pieceSize(w), flat = w.flat > 0 || (w.fall > 0 && w.dead), still = w.frozen > 0;
+    let gap = GAP * small * (w.knot > 0 ? 0.28 : 1); // (tied in a knot, it's all in a bunch)
+    for (const fn of this.stretches) gap *= fn(w, time, this.at < ANIM ? this.at / ANIM : 1);
+    this.squash = flat ? 0.3 : 1;
     this.plasters = (w.patch || 0) + (bitten && BITE_TIME - w.fall >= BITE_LIE + PLASTER_PART ? 1 : 0);
     // Each ball is dragged along behind the one in front. (In a rewind the whole worm slides back just as it lies.)
     if (look.stiff) for (let i = this.n - 1; i > 0; i--) { px[i] += w.x - px[0]; pz[i] += w.z - pz[0]; }
@@ -238,8 +259,8 @@ export class WormView {
         this.hopMul = 0.6 + 0.8 * (q - Math.floor(q));
       }
     }
-    const on = this.at < ANIM && this.act, st = on ? STYLES[this.act] : null, u = on ? this.at / ANIM : 0, env = on ? Math.sin(Math.PI * u) : 0;
-    const tw = this.tw * this.tw, hop = this.hopMul * (look.hop || 1), rear = w.howl > 0;
+    const on = this.at < ANIM && this.act && !still, st = on ? STYLES[this.act] : null, u = on ? this.at / ANIM : 0, env = on ? Math.sin(Math.PI * u) : 0;
+    const tw = still ? 0 : this.tw * this.tw, hop = this.hopMul * (look.hop || 1), rear = w.howl > 0;
     // (Under a cup, in a cocoon, or a rabbit: there's nothing of the worm itself to see.)
     const as = w.fall > 0 ? undefined : INSTEAD.find((k) => w[k] > 0);
     this.standIn(w, as, { time, facing: Math.atan2(px[0] - px[1], pz[0] - pz[1]), hop: on ? Math.sin(Math.PI * u) : 0, small, flat });
@@ -255,11 +276,11 @@ export class WormView {
     // (With the cartridge knocked, the balls of its body come out in the wrong order, and change their minds about it.)
     const order = look.jumble ? this.meshes.map((_, i) => i).sort((a, b) => noise(a + Math.floor(time * 2.5) * 31 + w.idx) - noise(b + Math.floor(time * 2.5) * 31 + w.idx)) : null;
     for (let i = 0; i < this.n; i++) {
-      const a = Math.max(i, 1), big = small * this.rad[i] * this.girth, m = this.meshes[order ? order[i] : i];
+      const a = Math.max(i, 1), fat = this.swell(i, w, time), big = small * this.rad[i] * this.girth * fat, m = this.meshes[order ? order[i] : i];
       let dx = px[a - 1] - px[a], dz = pz[a - 1] - pz[a];
       const l = Math.hypot(dx, dz) || 1;
       dx /= l; dz /= l;
-      let lat = 0.05 * Math.sin(time * 3 - i * 0.8 + w.idx) + tw * 0.13 * Math.sin(time * 55 - i * 1.7) + (w.stun > 0 ? 0.4 * Math.sin(time * 26 - i * 1.4) : 0), y = this.rad[i] + tw * 0.07 * (1 + Math.sin(time * 47 - i * 2.1));
+      let lat = (still ? 0 : 0.05 * Math.sin(time * 3 - i * 0.8 + w.idx)) + tw * 0.13 * Math.sin(time * 55 - i * 1.7) + (w.stun > 0 ? 0.4 * Math.sin(time * 26 - i * 1.4) : 0), y = this.rad[i] * fat + tw * 0.07 * (1 + Math.sin(time * 47 - i * 2.1));
       // (On the title screen it slithers, as a worm does: a wave running down it from head to tail.)
       if (w.demo) lat = 0.34 * Math.sin(time * 9 - i * 0.95 + w.idx) * Math.min(1, i / 2 + 0.3);
       if (st) {
@@ -281,7 +302,8 @@ export class WormView {
       else if (fell && w.pit) y -= e * e * 30;
       if (w.lift > 0) y = Math.max(y, w.lift - i * 0.45 * small * Math.min(1, w.lift / 3));   // dangling from whatever has it
       if (w.knot > 0) { lat += 0.4 * Math.sin(i * 2.4); y += big * 1.2 * (i % 3); }
-      if (this.stand && !flat && !lying && !hung) y += this.stand * small;                    // on legs it stands clear of the ground
+      if (this.stand && !flat && !lying && !hung && !(w.dug > 0)) y += (this.stand + this.bob * Math.sin(time * 2.3 - i * 0.45)) * small; // on legs it stands clear of the ground (or it floats)
+      if (this.neck && i === 0 && !flat && !lying && !hung && !rear && !(w.lift > 0) && !(w.dug > 0) && !(w.asleep > 0)) y += this.neck * big; // its head's up in the air
       if (w.nested && w.fall > 0) y += 60 * (w.fall / 0.7) ** 2;                              // back from the nest, down out of the sky
       if (w.dug > 0) y -= 1.1;                                                                // digging: only a ridge of it shows
       // (Wobbles are as big as the worm is: a small piece of one shakes a small way.)
@@ -289,7 +311,8 @@ export class WormView {
       const up = rear && i < 4, x = hung ? hung[0] + 0.1 * Math.sin(time * 9 + i) : up ? px[4] + lat : px[i] + dz * lat, z = hung ? hung[1] : up ? pz[4] : pz[i] - dx * lat;
       m.position.set(x, y, z);
       m.scale.set(big * (flat ? 1.5 : 1), big * (flat ? 0.2 : 1), big * (flat ? 1.5 : 1));
-      if (m === this.head) m.rotation.set(rear ? -1.1 : w.bow > 0 ? 0.7 : 0, Math.atan2(dx, dz) + (w.stun > 0 ? time * 18 : 0), lying ? 2.5 : 0);
+      if (m === this.head) m.rotation.set(rear ? -1.1 : w.bow > 0 ? 0.7 : 0, Math.atan2(dx, dz) + (w.stun > 0 ? time * 18 : 0) + (this.turned ? Math.PI : 0), lying ? 2.5 : 0);
+      else if (this.boxy) m.rotation.y = Math.atan2(dx, dz);
       this.shade(i, x, z, big * Math.max(0.4, 1 - (y - big) * 0.3), !(w.fall > 0) && !(w.lift > 0));
     }
     this.dress(w, time);

@@ -8,6 +8,7 @@ import { FALL_TIME, DEAD_TIME, DROP_PART, OUT_TIME, LIE_PART, BITE_TIME, BITE_LI
 import { VISIT } from '../sim/events/index.js';
 import { THING } from '../sim/things/index.js';
 import { CHAIN } from '../sim/events/pairs.js';
+import { seesInDark } from '../sim/genes/index.js';
 import { lam, lit, BOX, DISC } from './build.js';
 import { makeHand } from './beasts.js';
 import THING_LOOKS from './things.js';
@@ -137,8 +138,6 @@ export class RoadView {
     this.murk = towards(this.murk, look.murky ? 1 : 0, dt * 1.2); this.dark = towards(this.dark, look.dark ? 1 : 0, dt * 1.2);
     const { scene } = this, was = scene.userData, k = this.tint * this.deep;
     if (was.sky) { scene.background.copy(was.sky).lerp(this.tintTo, k); scene.fog.color.copy(was.fog).lerp(this.tintTo, k); }
-    scene.fog.near = this.fogWas[0] + (1.5 - this.fogWas[0]) * this.murk; scene.fog.far = this.fogWas[1] + (15 - this.fogWas[1]) * this.murk;
-    for (const [l, full] of this.lights) l.intensity = full * (1 - 0.8 * this.dark);
   }
 
   // Blood, where the were-wolf-worm has been at somebody, a pool of it that stays for the rest of the race; and whatever
@@ -236,8 +235,12 @@ export class RoadView {
     return out.set(camera.position.x + this.dir.x * 380 - this.dir.z * 110, camera.position.y + 195 * Math.min(1, this.tint * 1.3) - 65, camera.position.z + this.dir.z * 380 + this.dir.x * 110);
   }
 
-  // Call before drawing each player's view: rain and snow go wherever that camera is.
-  around(camera) {
+  // Call before drawing each player's view. How far it can be seen, and by how much light, is up to the worm it's the view
+  // of (w, if it's anybody's): one that sees in the dark sees through fog too. Rain and snow go wherever the camera is.
+  around(camera, w) {
+    const { fog } = this.scene, [near, far] = this.fogWas, blind = w && seesInDark(w) ? 0 : 1, murk = this.murk * blind;
+    fog.near = near + (1.5 - near) * murk; fog.far = far + (15 - far) * murk;
+    for (const [l, full] of this.lights) l.intensity = full * (1 - 0.8 * this.dark * blind);
     if (this.moon.visible) this.moonAt(camera, this.moon.position);
     for (const [k, speed] of [['rain', 34], ['snow', 5], ['money', 7]]) if (this.sky[k].visible) this.sky[k].position.set(camera.position.x, camera.position.y - SKY_BOX / 2 - ((this.time * speed) % SKY_BOX), camera.position.z);
   }

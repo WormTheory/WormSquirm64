@@ -1,7 +1,7 @@
 // A worm and the road: falling off it and coming back, the walls, how far round it's got, the laps and the line.
 import { locate, pointAt } from './track.js';
-import { GENE } from './genes/index.js';
-import { drop, lapAt, along } from './acts.js';
+import { GENE, neckOf } from './genes/index.js';
+import { drop, onRoad, lapAt, along } from './acts.js';
 import { wash } from './events/sky.js';
 
 const OVER = 2.8; // how far beyond a wall a worm that goes over it ends up
@@ -41,7 +41,19 @@ function finish(race, w) {
   race.events.push({ type: 'finish', idx: w.idx });
 }
 
+// Whatever's skidding keeps going, slower and slower (fades: how quickly).
+function skid(race, dt) {
+  for (const w of race.worms) {
+    const s = w.slide;
+    if (!s || !onRoad(w)) continue;
+    w.x += s.x * dt; w.z += s.z * dt;
+    const k = Math.exp(-s.fades * dt); s.x *= k; s.z *= k;
+    if (Math.hypot(s.x, s.z) < 0.15) w.slide = null;
+  }
+}
+
 export function stepGround(race, dt) {
+  skid(race, dt);
   const tr = race.track, L = tr.length, open = !!tr.def.open, back = race.weather.type === 'reverse';
   for (const w of race.worms) {
     // (A worm in the air or on a hook comes down somewhere else: where it was on the road is no guide to where it'll be.)
@@ -53,8 +65,8 @@ export function stepGround(race, dt) {
     if (Math.abs(loc.lat) > lim) {
       // A road with no walls can be fallen off. Otherwise the walls hold.
       if (open) { if (Math.abs(loc.lat) > lim + 0.5) { over(race, w, loc); continue; } } else {
-        // On ice, a worm that slides into the wall at any speed either goes over it (about two times in five) or is stopped by it.
-        if (w.slide && (w.slide.x * loc.tz - w.slide.z * loc.tx) * side > 3) {
+        // A worm that slides into the wall at any speed either goes over it (about two times in five) or is stopped by it.
+        if (w.slide && w.slide.rough && (w.slide.x * loc.tz - w.slide.z * loc.tx) * side > 3) {
           w.slide = null;
           if (race.rng() < 0.4) { over(race, w, loc); continue; }
         }
@@ -73,6 +85,6 @@ export function stepGround(race, dt) {
     if (back) { w.undone -= ds; continue; }
     const lap = lapAt(race, w.prog);
     if (lap > w.lap) { w.lap = lap; race.events.push({ type: 'lap', idx: w.idx, lap }); }
-    if (w.prog >= race.laps * L) finish(race, w);
+    if (w.prog + neckOf(w.mut) >= race.laps * L) finish(race, w); // (by a neck, if it has one)
   }
 }

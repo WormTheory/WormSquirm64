@@ -110,7 +110,7 @@ function draw(dt, now) {
       const w = race.worms[p.me];
       // A player whose worm the bird took watches the nest instead. After the feeding the nest looks down on the race:
       // the race first, then the nest and the chicks over it, in the way.
-      if (!((w.out || w.nested) && nest)) { view(p.rect, p.camera, { inset: look.window }); continue; }
+      if (!((w.out || w.nested) && nest)) { view(p.rect, p.camera, { inset: look.window, by: w }); continue; }
       if (nest.watching) view(p.rect, nest.raceCam, { fixed: true });
       view(p.rect, nest.camera, { scene: nest.scene, over: nest.watching, fixed: true });
     }

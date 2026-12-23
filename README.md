@@ -58,7 +58,7 @@ from the tables. An entry has two halves with the same key: what it does and wha
 | --- | --- | --- |
 | a random event | `src/sim/events/` (a file for each sort) | `src/looks/events/` |
 | an item | `src/sim/items/list.js` | a noise in `src/sound/items.js` |
-| a mutation | `src/sim/genes/list.js` | `src/looks/genes.js` |
+| a mutation | `src/sim/genes/list.js`, and `deeds.js` beside it if it does something | `src/looks/genes/`, and any noise in `src/sound/genes.js` |
 | something to leave on the road | `src/sim/things/list.js` | `src/looks/things.js` |
 | something that can be the matter with a worm | `src/sim/states.js` | `src/looks/states.js` |
 
@@ -66,7 +66,8 @@ The comment at the top of each table says what can go in an entry. `src/sim/acts
 worm (stun it, throw it, cut it in two, swap it with another) for any of them to use. New entries go on the end of a list,
 because it's their places in it that are sent online, and `PROTO` in `src/net/room.js` goes up by one when a list grows, so that two
 versions of the game never play each other. `node tools/rulestest.mjs` checks that every entry has both its halves
-and runs every one of them.
+and runs every one of them, `node tools/deedstest.mjs` that each does what it's there to do, and `tools/gallery.cjs`
+photographs them all, to be looked at.
 
 ## Items, events and music
 

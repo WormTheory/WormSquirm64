@@ -1,6 +1,8 @@
 // Photographs everything there is, so that somebody can look at it: every random event as a player sees it, and from the side
-// of the road (each twice, at different moments), every state a worm can be in, every mutation and every item, close to.
-//   node tools/gallery.cjs <url> <folder> [what: events, states, genes, items (all of them)] [names, or 1/3 for the first of three shares]
+// of the road (each twice, at different moments), every state a worm can be in, everything that can be left on the
+// road, every mutation (from the side, and as its
+// player sees it while it's doing whatever it does) and every item, close to.
+//   node tools/gallery.cjs <url> <folder> [what: events, states, things, genes, items (all of them)] [names, or 1/3 for the first of three shares]
 const { chromium } = require('playwright');
 
 // When to take an event's pictures, in seconds from its start, if not at the usual times; and anything to be done first.
@@ -10,6 +12,7 @@ const FIRST = {
   seance: (r, me) => { for (const i of [0, 1, 2]) if (i !== me) r.worms[i].out = true; },
   arrest: (r, me) => { r.worms[me].money = 0; }, elastic: () => {},
 };
+const DOING = { puffer: { puffed: 2 }, peacock: { fanned: 2.4 }, gloves: { punch: 0.4 }, tail: { docked: 13 }, candle: { snuffed: 3 }, sleepy: { asleep: 1.5 }, vampire: { boost: 1 } }; // (a mutation at work)
 const LAST = ['crown', 'bus']; // (events that come for whoever's at the back)
 
 (async () => {
@@ -57,7 +60,9 @@ const LAST = ['crown', 'bus']; // (events that come for whoever's at the back)
   // (Without the words round the edge, unless there's something on the picture itself to see.)
   const close = (k, words) => ws(([back, words]) => { const { G } = window.__ws, p = G.players[0]; p.side = true; p.back = back; p.cam.yaw = window.__fwd() + 2.3; p.cam.pitch = 0.3; if (!words) p.hud.update = () => {}; }, [k, words]);
   if (!what || what === 'states') for (const key of wanted(lists.states)) { const { me } = await race(5.5); await close(5.2, ['asleep', 'splat', 'hid'].includes(key)); await ws(([key, me]) => { const w = window.__ws.race.worms[me]; w[key] = key === 'hats' ? 41253 : key === 'heat' ? 0.9 : key === 'patch' ? 4 : 5; if (key === 'balloon') { w.lift = 2; } }, [key, me]); await shoot('st-' + key); }
-  if (!what || what === 'genes') for (const key of wanted(lists.genes)) { const { me } = await race(5.5); await close(5.2); await ws(([i, me]) => { window.__ws.race.worms[me].mut[i] = 1; }, [lists.genes.indexOf(key), me]); await shoot('ge-' + key); }
+  if (!what || what === 'things') for (const key of wanted(lists.things)) { const { me } = await race(5.5); await ws(([key, me]) => { const { race: r, G } = window.__ws, w = r.worms[me], a = window.__fwd(); r.worms.forEach((o) => { if (o !== w) { o.x += Math.sin(a) * 30; o.z += Math.cos(a) * 30; } }); for (const [i, d, l] of [[0, 4, -1.6], [1, 6, 1.6]]) r.things.push({ type: key, x: w.x + Math.sin(a) * d + Math.cos(a) * l, z: w.z + Math.cos(a) * d - Math.sin(a) * l, life: 99, grace: 0, owner: me, target: -1, n: i, r: 1.6, to: 1.6, vx: 0, vz: 0, a: 0 }); G.players[0].back = 5.5; G.players[0].hud.update = () => {}; }, [key, me]); await shoot('th-' + key); }
+  if (!what || what === 'genes') for (const key of wanted(lists.genes)) { const { me } = await race(5.5); await close(5.2); await ws(([i, me]) => { window.__ws.race.worms[me].mut[i] = 1; }, [lists.genes.indexOf(key), me]); await shoot('ge-' + key);
+    await ws(([me, more]) => { const { race: r, G } = window.__ws, w = r.worms[me], p = G.players[0]; window.__go(0.3); Object.assign(w, more); p.side = false; delete p.back; p.cam.pitch = 0.4; }, [me, DOING[key] || {}]); if (DOING[key]) await page.waitForTimeout(400); await shoot('ge-' + key + '-2'); }
   if (!what || what === 'items') for (const key of wanted(lists.items)) { const { me } = await race(9); await ws(([key, me]) => { window.__ws.race.worms[me].money = 3; window.__ws.give(me, key); window.__ws.G.players[0].back = 9; window.__go(0.7); }, [key, me]); await shoot('it-' + key); }
   console.log('errors:', errs.length ? [...new Set(errs)].slice(0, 6) : 'none');
   await browser.close();

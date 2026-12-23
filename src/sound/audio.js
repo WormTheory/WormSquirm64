@@ -118,8 +118,6 @@ export function blip(v, code) {
   tone(v.wave, f, f * v.slide, len, 0.1);
   if (v.growl) tone('square', f * 0.5 * 1.03, f * 0.5 * v.slide, len, 0.07);
 }
-// Hooves on the road: two knocks, like coconut shells.
-export const clop = (vol = 0.1) => { tone('triangle', 900, 500, 0.05, vol * 1.5); tone('triangle', 700, 400, 0.05, vol * 1.5, 0.09); };
 // A hiccup.
 export const hic = (vol = 0.1) => tone('sine', 380, 1100, 0.07, vol);
 // A mutation taking: a rising computer warble.

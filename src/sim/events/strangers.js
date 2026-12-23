@@ -1,6 +1,6 @@
 // Random events: somebody turns up. (index.js says what each part of an entry is for.)
 import { locate, pointAt } from '../track.js';
-import { GENE, GENES, addGene } from '../genes/index.js';
+import { GENE, addGene, anyGene } from '../genes/index.js';
 import { makeWorm } from '../worm.js';
 import { makeAi } from '../ai.js';
 import { MAX_WORMS, stun, popped, slipped, flatten, drop, fly, ride, blast, leave, cue, racing, grounded, onRoad, near, leader, last, lapAt } from '../acts.js';
@@ -148,7 +148,7 @@ export default [
         const [p, q] = aboard;
         if (p && q) { const m = p.mut; p.mut = q.mut; q.mut = m; }
         aboard.forEach((w, n) => {
-          const gene = Math.floor(rng() * GENES.length) % GENES.length;
+          const gene = anyGene(rng);
           addGene(w.mut, gene);
           w.hid = 0; fly(race, w, 0.5 + n * 2, { secs: 0.7, from: UFO.high - 2, side: n ? 1.6 : -1.6, dazed: 0.7 });
           race.events.push({ type: 'mutation', idx: w.idx, gene });
@@ -166,7 +166,7 @@ export default [
     chosen: (race, ev) => (ev.ufo ? [ev.ufo.a.idx, ev.ufo.b.idx] : []) },
 
   // The lights go down, and everyone who's been eaten comes back for a bit, to sit on the living. (ghosts: whose it is, x, z.)
-  { key: 'seance', name: 'SEANCE', banner: 'IS ANYBODY THERE?', can: (race) => gone(race).length > 0, slides: '.pp.pp.pp.pp.pp',
+  { key: 'seance', name: 'SEANCE', banner: 'IS ANYBODY THERE?', dark: true, can: (race) => gone(race).length > 0, slides: '.pp.pp.pp.pp.pp',
     begin(race, ev) {
       const at = leader(racing(race));
       ev.ghosts = gone(race).slice(0, GHOSTS.most).map((w, k) => { const p = pointAt(race.track, at.s + 6 + k * 3, (k % 3 - 1) * 5); return { idx: w.idx, x: p.x, z: p.z, on: null, t: k * 0.6 }; });
@@ -218,7 +218,7 @@ export default [
     },
     place(race, ev) { const p = pointAt(race.track, ev.bus.s, 0); ev.data.splice(0, 3, p.x, p.z, Math.atan2(p.tx, p.tz)); },
     step(race, ev, dt, live) {
-      const b = ev.bus, tr = race.track, v = b.wait > 0 ? 0 : b.how === 'off' ? 19 : BUS.speed;
+      const b = ev.bus, v = b.wait > 0 ? 0 : b.how === 'off' ? 19 : BUS.speed;
       b.wait = (b.wait || 0) - dt; b.s += v * dt; b.prog += v * dt;
       this.place(race, ev);
       if (b.how === 'off') return;

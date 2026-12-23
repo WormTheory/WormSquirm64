@@ -10,7 +10,6 @@ import { DomPainter } from '../ui/dompaint.js';
 import { makePortraits } from '../ui/portraits.js';
 import { settings } from '../ui/settings.js';
 import * as sfx from '../sound/audio.js';
-import { lookOf } from '../looks/events/index.js';
 import { game } from './game.js';
 
 export const root = document.getElementById('ws');
@@ -67,15 +66,16 @@ export function wipe() {
   renderer.setClearColor(0x000000); renderer.clear();
 }
 // Draws one part of the screen: the race, as a camera sees it, or some other scene. over: on top of what's there already.
-// inset: only this much of it ([left, top, width, height] as fractions), the rest being left as it was.
-export function view(rect, camera, { scene, over, fixed, inset } = {}) {
+// inset: only this much of it ([left, top, width, height] as fractions), the rest being left as it was. by: the worm whose
+// view it is.
+export function view(rect, camera, { scene, over, fixed, inset, by } = {}) {
   if (inset) rect = [rect[0] + inset[0] * rect[2], rect[1] + inset[1] * rect[3], inset[2] * rect[2], inset[3] * rect[3]];
   const x = Math.round(rect[0] * bufW), w = Math.round(rect[2] * bufW), h = Math.round(rect[3] * bufH), y = bufH - Math.round(rect[1] * bufH) - h;
   renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h);
   const aspect = (rect[2] * (root.clientWidth || 4)) / (rect[3] * (root.clientHeight || 3));
   // (A tall narrow picture needs a wider angle, unless the camera's angle is fixed.)
   if (camera.aspect !== aspect) { camera.aspect = aspect; if (!fixed) camera.fov = aspect < 1 ? 80 : 62; camera.updateProjectionMatrix(); }
-  if (!scene) game.stage.fx.around(camera, lookOf(game.stage.race));
+  if (!scene) game.stage.fx.around(camera, by);
   if (over) { renderer.autoClear = false; renderer.clearDepth(); }
   renderer.render(scene || game.stage.scene, camera);
   renderer.autoClear = true;

@@ -135,3 +135,16 @@ export const makeClown = (n) => model((g) => {
   part(arm, BOX, suit, 0, 0.1, 0.3, 0.2, 0.2, 0.7); part(arm, TUBE, lam(0xd8a850), 0, 0.28, 0.75, 0.32, 0.1, 0.32); part(arm, BALL, white, 0, 0.36, 0.75, 0.27, 0.16, 0.27); arm.position.set(0.5, 1.15, 0.1); g.add(arm); part(g, BOX, suit, -0.55, 1.05, 0.15, 0.2, 0.6, 0.2, -0.3);
   return { arm, feet: both((s) => { const f = part(g, BALL, red, s * 0.25, 0.14, 0.22, 0.2, 0.14, 0.46); part(g, BOX, suit, s * 0.22, 0.4, 0, 0.2, 0.5, 0.2); return f; }) };
 });
+
+// A parrot, on whatever it's standing on. (n: which of three sets of colours.)
+export const makeParrot = (n = 0) => model((g) => {
+  const [body, wing, chest] = [[0x18b040, 0x2060e8, 0xf8d020], [0xe02828, 0x2060e8, 0xf8d020], [0x2078e8, 0x18b040, 0xf8a020]][n % 3].map((c) => lam(c)), head = new THREE.Group(), beak = new THREE.Group();
+  part(g, BALL, body, 0, 0.62, 0, 0.38, 0.55, 0.42, 0.25); part(g, BALL, chest, 0, 0.58, 0.18, 0.28, 0.42, 0.3, 0.25);
+  for (const s of [-0.16, 0, 0.16]) part(g, BOX, s ? wing : body, s, 0.15, -0.62, 0.13, 0.08, 1.05, 0.55); // tail
+  for (const s of [-1, 1]) part(g, BOX, lam(0x404040), s * 0.14, 0.05, 0.05, 0.1, 0.16, 0.24);
+  head.position.set(0, 1.18, 0.12); g.add(head);
+  part(head, BALL, body, 0, 0.12, 0, 0.36); part(head, CONE, chest, 0, 0.52, -0.08, 0.14, 0.42, 0.14, -0.4);
+  for (const s of [-1, 1]) { part(head, BALL, lam(0xffffff), s * 0.24, 0.18, 0.16, 0.16); part(head, BALL, BLACK, s * 0.31, 0.2, 0.24, 0.07); }
+  part(head, CONE, lam(0x282420), 0, 0.12, 0.42, 0.16, 0.42, 0.14, 2.1); beak.position.set(0, 0, 0.3); part(beak, CONE, lam(0x282420), 0, -0.02, 0.08, 0.12, 0.26, 0.11, 1.9); head.add(beak);
+  return { head, beak, wings: both((s) => { const w = new THREE.Group(); w.position.set(s * 0.34, 0.85, 0); part(w, BALL, wing, s * 0.05, -0.28, -0.05, 0.12, 0.44, 0.34); g.add(w); return w; }) };
+});

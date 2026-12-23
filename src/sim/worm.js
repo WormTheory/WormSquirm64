@@ -1,7 +1,7 @@
 // How a worm moves. Every button does the same thing underneath: one "spasm", a lunge of random
 // length in a direction that's only loosely where the worm was aiming. The names and the
 // animations differ; the odds never do.
-import { noGenes, speedOf as geneSpeed } from './genes/index.js';
+import { noGenes, GENE, speedOf as geneSpeed } from './genes/index.js';
 import { noStates, paceOf, stopped } from './states.js';
 
 export const ACTIONS = ['SQUIRM', 'WIGGLE', 'UNDULATE', 'FLOP', 'WRITHE', 'THRASH', 'LURCH', 'SPASM'];
@@ -36,7 +36,9 @@ export function makeWorm(idx, char, human, x, z) {
     items: 0, item: -1,     // how many items it's had, and the last one
     flight: null, tow: null, hosed: null, slide: null, toss: null, // what's moving it about: through the air, on a hook, a hose, ice, or thrown
     magnet: null,           // the boxes on their way to it
-    wet: false, hot: false, // it's raining on it; there's a heatwave
+    wet: false, hot: false, dark: false, back: false, // it's raining on it; there's a heatwave; it's dark; and forwards is backwards
+    ended: null,            // the lunge that ended in the step just gone, if one did
+    due: {},                // when each of its mutations is next to do something (genes/deeds.js)
     undone: 0,              // how far it's gone the wrong way round while Reverse was on
     // The rest stays with a worm through a cup (carry.js).
     // cuts: how many times this piece has been cut, so 1 is half a worm and 3 an eighth. pid names a piece that
@@ -78,14 +80,15 @@ function startSpasm(w, action, rng, rankFrac) {
   if (r < TUNE.pGood) err = ((rng() + rng() + rng() - 1.5) / 1.5) * 0.75;
   else if (r < TUNE.pGood + TUNE.pSide) err = (rng() < 0.5 ? -1 : 1) * rng.range(0.9, 2.0);
   else err = Math.PI + rng.range(-0.5, 0.5);
-  const a = w.aim + err * wild;
+  // (A square one goes dead ahead, dead sideways or dead back. And an accordion's lunges are long and short in turn.)
+  const a = w.aim + (w.mut[GENE.square] ? Math.round((err * wild) / (Math.PI / 2)) * (Math.PI / 2) : err * wild), reach = w.mut[GENE.accordion] ? (w.count % 2 ? 1.7 : 0.45) : 1;
   for (const k in w.tired) if (k !== action) w.tired[k] = Math.max(0, w.tired[k] - 2);
   w.tired[action] = Math.min(TUNE.tiredAt + TUNE.tiredSpan, (w.tired[action] || 0) + 1);
   const worn = Math.max(0, w.tired[action] - TUNE.tiredAt) / TUNE.tiredSpan;
   w.spasm = {
     action, t: 0, dur: rng.range(TUNE.durMin, TUNE.durMax),
     dx: Math.sin(a), dz: Math.cos(a),
-    dist: rng.range(TUNE.distMin, TUNE.distMax) * (1 + TUNE.band * (rankFrac - 0.5)) * (1 - (1 - TUNE.tiredMul) * worn) * speedOf(w),
+    dist: rng.range(TUNE.distMin, TUNE.distMax) * (1 + TUNE.band * (rankFrac - 0.5)) * (1 - (1 - TUNE.tiredMul) * worn) * reach * speedOf(w),
     rest: rng.range(TUNE.restMin, TUNE.restMax),
   };
   w.action = action;
@@ -93,11 +96,12 @@ function startSpasm(w, action, rng, rankFrac) {
 }
 
 // How far a worm's lunges go just now, as a multiple of normal: what it's made of, and what's happened to it.
-export const speedOf = (w) => geneSpeed(w.mut, w.wet, w.hot) * paceOf(w);
+export const speedOf = (w) => geneSpeed(w.mut, w) * paceOf(w);
 
 // Moves a worm on by dt. Returns the action if a new spasm started this step (for sound and the HUD).
 export function stepWorm(w, dt, rng, rankFrac) {
   let started = null;
+  w.ended = null;
   // Stunned, falling, carried off, gone or finished (and busy celebrating): it does nothing.
   if (w.fall > 0 || w.lift > 0 || w.out || w.finished || stopped(w)) { w.spasm = null; w.queued = null; return null; }
   if (!w.spasm) {
@@ -112,7 +116,7 @@ export function stepWorm(w, dt, rng, rankFrac) {
     const u1 = Math.min(1, sp.t / sp.dur);
     const d = sp.dist * (Math.cos(Math.PI * u0) - Math.cos(Math.PI * u1)) / 2;
     w.x += sp.dx * d; w.z += sp.dz * d;
-    if (u1 >= 1) { w.rest = sp.rest; w.spasm = null; }
+    if (u1 >= 1) { w.rest = sp.rest; w.spasm = null; w.ended = sp; }
   }
   return started;
 }

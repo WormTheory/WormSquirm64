@@ -11,15 +11,15 @@
 // What an item leaves on the road is in things/, and what one leaves a worm with is in states.js.
 import { locate, pointAt } from '../track.js';
 import { GENE } from '../genes/index.js';
-import { grounded, popped, swapPlaces, leave, fly } from '../acts.js';
+import { grounded, popped, struck, swapPlaces, leave, fly, along } from '../acts.js';
 
 // Leaves something behind the worm, or sends it on ahead.
 const behind = (race, w, c, type, back, more) => leave(race, type, w.x - c.here.tx * back, w.z - c.here.tz * back, { owner: w.idx, ...more });
 const ahead = (race, w, c, type, speed, more) => leave(race, type, w.x + c.here.tx, w.z + c.here.tz, { vx: c.here.tx * speed, vz: c.here.tz * speed, owner: w.idx, grace: 0.6, hint: w.hint, ...more });
 // Whoever's just in front, if it can be got at.
 const reachable = (race, w, c) => !!c.front && !c.front.out && !c.front.finished && grounded(c.front) && !(c.front.wolf > 0);
-// (A camouflaged worm is lost sight of half the time.)
-const unseen = (race, o) => o.mut[GENE.camo] && race.rng() < 0.5;
+// (A camouflaged worm is lost sight of half the time, and an invisible one was never seen in the first place.)
+const unseen = (race, o) => !!o.mut[GENE.unseen] || (!!o.mut[GENE.camo] && race.rng() < 0.5);
 // Everyone else who can be got at.
 const others = (race, w) => race.worms.filter((o) => o !== w && !o.out && !o.finished && !(o.star > 0));
 
@@ -33,7 +33,8 @@ export default [
   } },
   { key: 'STAR', name: 'SQUIRM STAR', likely: (r) => 2.2 * r * r, use(race, w) { w.star = 6; } },
   { key: 'ZAP', name: 'LIGHTNING', likely: (r) => 1.3 * r * r, use(race, w) {
-    for (const o of others(race, w)) if (!(o.giant > 0) && !popped(race, o)) o.shrunk = 5;
+    // (It comes back off mirror scales, to whoever sent it.)
+    for (const o of others(race, w)) if (!(o.giant > 0) && !popped(race, o)) (o.mut[GENE.scales] ? (struck(race, o), w) : o).shrunk = 5;
     race.events.push({ type: 'zap' });
   } },
   // (There must be somebody ahead to send it after, that it can see.)
@@ -54,7 +55,8 @@ export default [
   { key: 'SALT', name: 'SALT SHAKER', likely: (r) => 0.3 + 1.5 * (1 - r), use(race, w, c) { const p = pointAt(race.track, c.here.s + 8, c.here.lat * 0.5); leave(race, 'salt', p.x, p.z, { owner: w.idx, grace: 2, life: 12 }); } },
   // It and the worm in front are reeled together, to meet half way.
   { key: 'HOOK', name: 'FISHING HOOK', likely: (r) => (r > 0.1 ? 1.2 * r : 0), can: reachable, use(race, w, c) {
-    const o = c.front, tr = race.track, L = tr.length, p = pointAt(tr, w.s + (((o.s - w.s + L * 1.5) % L) - L / 2) / 2, (c.here.lat + locate(tr, o.x, o.z, o.hint).lat) / 2);
+    // (Or all the way to whichever of them's too heavy to shift.)
+    const o = c.front, tr = race.track, u = w.mut[GENE.lead] ? 0 : o.mut[GENE.lead] ? 1 : 0.5, p = pointAt(tr, w.s + along(tr, w.s, o.s) * u, c.here.lat + (locate(tr, o.x, o.z, o.hint).lat - c.here.lat) * u);
     for (const [q, side] of [[w, -0.6], [o, 0.6]]) { q.tow = { x0: q.x, z0: q.z, x1: p.x + c.here.tz * side, z1: p.z - c.here.tx * side, t: 0 }; q.spasm = null; }
   } },
   { key: 'BROLLY', name: 'LEAF UMBRELLA', likely: () => 0.6, use(race, w) { w.brolly = 10; } }, // rain, hail and sun don't touch it
@@ -62,7 +64,7 @@ export default [
   { key: 'MAGNET', name: 'MAGNET', inside: false, likely: (r) => 1.1 * r, use(race, w) { w.magnet = { n: 3, t: 0.7 }; } }, // three boxes' worth come to it, one after another
   // Everyone a little way up the road is sprayed off to one side.
   { key: 'HOSE', name: 'GARDEN HOSE', likely: (r) => (r > 0.2 ? 1.2 * r : 0), use(race, w) {
-    for (const o of others(race, w)) if (o.prog > w.prog && o.prog - w.prog < 28) o.hosed = { side: race.rng() < 0.5 ? -1 : 1, t: 3 };
+    for (const o of others(race, w)) if (o.prog > w.prog && o.prog - w.prog < 28 && !o.mut[GENE.lead]) o.hosed = { side: race.rng() < 0.5 ? -1 : 1, t: 3 };
   } },
   // The bird, for whoever's in front.
   { key: 'WHISTLE', name: 'WORM WHISTLE', birdy: true, likely: (r) => 1.2 * r * r, use(race, w, c) { race.summon = { kind: 'bird', target: c.leader && c.leader !== w ? c.leader.idx : undefined }; } },

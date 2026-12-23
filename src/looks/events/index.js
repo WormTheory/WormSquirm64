@@ -21,7 +21,7 @@
 //   overlay(pen, ev, race, me)  draws over each player's part of the picture (see screen.js); me is the number of their worm
 //   camera(cam, v, ev, race, me)  shakes, tilts or moves each player's camera once it's been aimed
 //   glance(v, cam, out)  something every player's camera looks up at for a moment as the event starts: puts where it is in out
-//   draw(v, ev, race)  puts its models where they go, each time the picture's drawn. v is the RoadView (../road.js):
+//   draw(v, ev, race)  puts its models where they go, each time the picture's drawn. v is the RoadView (../roadview.js):
 //            v.get(name, make) is the next free one of a sort of model, v.time the time in seconds
 import sky from './sky.js';
 import hand from './hand.js';

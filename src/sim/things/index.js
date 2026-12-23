@@ -1,7 +1,9 @@
 // Things on the road: what items, events and worms leave there, lying about, flying along or following someone.
 // race.things holds them all (acts.js, leave, puts them there), and what each sort does is in list.js.
 import LIST from './list.js';
-import { onRoad } from '../acts.js';
+import { GENE } from '../genes/index.js';
+import { locate } from '../track.js';
+import { onRoad, did } from '../acts.js';
 
 export const THINGS = LIST.map((d) => d.key);
 export const THING = Object.fromEntries(LIST.map((d) => [d.key, d]));
@@ -17,6 +19,11 @@ export function stepThings(race, dt) {
       // (Whoever left it there has a moment to get clear of it.)
       if ((w.idx === t.owner && t.grace > 0) || (def.touches && !def.touches(t, w)) || (def.ghostly && w.star > 0) || !onRoad(w)) continue;
       if ((w.x - t.x) ** 2 + (w.z - t.z) ** 2 >= def.reach ** 2) continue;
+      if (def.low && w.mut[GENE.helium]) continue; // (floating over it)
+      // (A third eye saw it coming: it goes by.)
+      if (def.thrown && w.mut[GENE.third]) { if (t.missed !== w.idx) { t.missed = w.idx; did(race, w, 'third'); } continue; }
+      // (A trunk catches it, and flings it on up the road.)
+      if (def.light && w.mut[GENE.trunk]) { const l = locate(race.track, w.x, w.z, w.hint); Object.assign(t, { owner: w.idx, grace: 1.5, target: -1, vx: l.tx * 17, vz: l.tz * 17, x: w.x + l.tx, z: w.z + l.tz }); if (t.type === 'homing') t.type = 'pebble'; did(race, w, 'trunk'); break; }
       // (A mirror sends it back where it came from.)
       const from = race.worms[t.owner];
       if (w.mirror > 0 && def.thrown && from && !from.out) {

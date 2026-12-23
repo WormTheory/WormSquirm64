@@ -99,8 +99,9 @@ const path = require('path');
   const kept = (t) => t.ws(() => { const r = window.__ws.race; return r.chicks === 1 && r.worms[2].wed >= 0 && r.worms[3].wed >= 0 && !(r.worms[1].wed >= 0); });
   check('dead chicks and marriages last from race to race, for both', await kept(host) && await kept(guest));
   await host.ws((g) => { const r = window.__ws.race, o = r.worms[2]; r.weather.on = false; r.weather.next = Infinity; for (const b of r.boxes) b.t = 999; for (const w of [o, r.worms[g]]) Object.assign(w, { lift: 0, fall: 0, flight: null, tow: null }); o.x = r.worms[g].x + 0.4; o.z = r.worms[g].z; for (const w of r.worms) if (w !== o && w.idx !== g) w.lift = 1; window.__ws.event('fused', 2); for (let n = 0; n < 120; n++) r.step(1 / 60); }, mine);
-  await guest.page.waitForTimeout(700);
-  check('a guest whose worm is fused is moved to the worm it is in', await guest.ws(() => window.__ws.G.players[0].me) === 2 && await host.ws((g) => window.__ws.race.worms[g].fusedTo, mine) === 2);
+  // (It hears of it as soon as the two browsers get round to it, which can be a while on a busy computer.)
+  const moved = await guest.page.waitForFunction(() => window.__ws.G.players[0].me === 2, null, { timeout: 8000 }).then(() => true, () => false);
+  check('a guest whose worm is fused is moved to the worm it is in', moved && await host.ws((g) => window.__ws.race.worms[g].fusedTo, mine) === 2);
   const n0 = await host.ws(() => window.__ws.race.worms[2].count);
   for (let i = 0; i < 12; i++) { await guest.page.keyboard.press(keys[i % 4]); await guest.page.waitForTimeout(240); }
   check('and drives it', await host.ws(() => window.__ws.race.worms[2].count) - n0 > 5 && await host.ws(() => window.__ws.race.worms[2].ai === null));

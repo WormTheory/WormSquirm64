@@ -4,7 +4,7 @@
 import { locate, pointAt } from '../track.js';
 import { GENE } from '../genes/index.js';
 import { birdOdds, weighted } from '../odds.js';
-import { onRoad } from '../acts.js';
+import { onRoad, did } from '../acts.js';
 import { eventOn } from '../events/index.js';
 import LIST from './list.js';
 
@@ -36,7 +36,8 @@ export function anyItem(race) {
 }
 
 // Gives a worm an item, and it's used there and then. (forced: which it's to be, for the egg, the magnet and the tests.)
-export function give(race, w, forced) {
+// If it has a parrot, that says it again a moment later. (said: this is the parrot.)
+export function give(race, w, forced, said = false) {
   const n = race.worms.length;
   const only = ITEM[eventOn(race).rolls]; // (an event may have put the same thing in every box)
   let item = forced !== undefined ? forced : only !== undefined ? only : roll(race, n > 1 ? w.rank / (n - 1) : 0.5);
@@ -45,6 +46,7 @@ export function give(race, w, forced) {
   w.item = item; w.items++;
   race.events.push({ type: 'item', idx: w.idx, item });
   LIST[item].use(race, w, c);
+  if (w.mut[GENE.parrot] && !said) w.echo = { item, t: 1.5, n: w.mut[GENE.parrot] };
 }
 
 export function stepItems(race, dt) {
@@ -60,10 +62,11 @@ export function stepItems(race, dt) {
     if (w.tow) { const t = w.tow, u = Math.min(1, (t.t += dt / 0.55)), e = u * u * (3 - 2 * u); w.x = t.x0 + (t.x1 - t.x0) * e; w.z = t.z0 + (t.z1 - t.z0) * e; w.spasm = null; if (u >= 1) w.tow = null; }
     // Sprayed sideways by a hose.
     if (w.hosed) { const l = locate(race.track, w.x, w.z, w.hint); w.x += l.tz * w.hosed.side * 4.5 * dt; w.z -= l.tx * w.hosed.side * 4.5 * dt; if ((w.hosed.t -= dt) <= 0) w.hosed = null; }
-    // A magnet's boxes arriving; an egg hatching. Both wait for a worm that's off the road.
+    // A magnet's boxes arriving; an egg hatching; a parrot having its say. They all wait for a worm that's off the road.
     const away = w.fall > 0 || w.lift > 0;
     if (w.magnet && !away && (w.magnet.t -= dt) <= 0) { give(race, w, anyItem(race)); w.magnet = --w.magnet.n > 0 ? { n: w.magnet.n, t: 0.7 } : null; }
     if (w.egg > 0 && !away && (w.egg -= dt) <= 0) { w.egg = 0; give(race, w, anyItem(race)); }
+    if (w.echo && !away && (w.echo.t -= dt) <= 0) { const { item, n } = w.echo; w.echo = n > 1 ? { item, t: 0.8, n: n - 1 } : null; did(race, w, 'parrot'); give(race, w, item, true); }
     // Hiccups: a jolt every second or so.
     if (w.hic > 0) { const was = Math.floor(w.hic); w.hic -= dt; if (Math.floor(w.hic) !== was && !(w.stun > 0) && !(w.fall > 0)) { w.stun = 0.3; w.spasm = null; race.events.push({ type: 'hic', idx: w.idx }); } }
     // Hot sauce: it lunges whether it's told to or not. (The rest is in how a worm moves.)

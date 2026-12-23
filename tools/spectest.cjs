@@ -16,9 +16,11 @@ const { chromium } = require('playwright');
   await key('Enter'); await page.waitForTimeout(6000);
   check('a spectated race has eight computer worms', await ws(() => { const r = window.__ws.race; return r && r.worms.length === 8 && r.worms.every((w) => !w.human) && window.__ws.G.players.length === 1 && window.__ws.G.players[0].spectator; }));
   await page.screenshot({ path: `${out}/spec-race.png` });
-  const row = await ws(() => { const h = window.__ws.G.players[0].hud, n = h.layer.n, r = h.rows[5]; return { idx: r[0], x: (r[1] + 10) * n, y: (r[2] + r[4] / 2) * n, ax: (h.autoBox[0] + 5) * n, ay: (h.autoBox[1] + 4) * n }; });
+  const row = await ws(() => { const h = window.__ws.G.players[0].hud, n = h.layer.n, r = h.rows[5]; return { x: (r[1] + 10) * n, y: (r[2] + r[4] / 2) * n, ax: (h.autoBox[0] + 5) * n, ay: (h.autoBox[1] + 4) * n }; });
+  // (The race is on, so whoever's in that row can change: it's whoever was there when it was clicked.)
+  await ws(() => addEventListener('click', () => { window.__clicked = window.__ws.G.players[0].hud.rows[5][0]; }, { capture: true, once: true }));
   await page.mouse.click(row.x, row.y); await page.waitForTimeout(600);
-  check('clicking a name watches that worm and turns auto off', await ws((i) => { const p = window.__ws.G.players[0]; return p.me === i && !p.auto; }, row.idx));
+  check('clicking a name watches that worm and turns auto off', await ws(() => { const p = window.__ws.G.players[0]; return p.me === window.__clicked && !p.auto; }));
   await page.screenshot({ path: `${out}/spec-picked.png` });
   await page.mouse.click(row.ax, row.ay); await page.waitForTimeout(300);
   check('the button turns auto back on', await ws(() => window.__ws.G.players[0].auto));

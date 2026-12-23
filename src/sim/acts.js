@@ -34,10 +34,35 @@ export function wear(race, w, hat) {
   race.events.push({ type: 'wear', idx: w.idx });
   return true;
 }
-// Whether a worm's too slippery for something that's just taken hold of it.
+// Whether something that's just taken hold of a worm finds it hasn't: it's too slippery, or all there is in its
+// hand is a tail that's come off. (The worm's a moment clear of it before it can be got hold of again.)
 export function slipped(race, w) {
-  if (!(w.suds > 0)) return false;
-  race.events.push({ type: 'slip', idx: w.idx });
+  if (w.suds > 0) { race.events.push({ type: 'slip', idx: w.idx }); return true; }
+  if (!w.mut[GENE.tail]) return false;
+  if (w.docked > 0) return w.docked > DOCKED - 1.5;
+  const l = locate(race.track, w.x, w.z, w.hint);
+  w.docked = DOCKED;
+  leave(race, 'tail', w.x - l.tx * 3.5, w.z - l.tz * 3.5, { owner: w.idx, grace: 2, life: 7 });
+  did(race, w, 'tail');
+  return true;
+}
+const DOCKED = 14; // seconds it takes a tail to grow back
+// Says that one of a worm's mutations has just done what it does: the noise and the picture that go with it are in
+// sound/genes.js and looks/genes/.
+export function did(race, w, key) { race.events.push({ type: 'deed', idx: w.idx, gene: GENE[key] }); }
+// Who lightning that's hit a worm really hits. (Or hail, or anything else that would bounce.) Mirror scales send it on
+// to whoever's nearest; there may be nobody.
+export function struck(race, w) {
+  if (!w.mut[GENE.scales]) return w;
+  did(race, w, 'scales');
+  const far = (o) => (o.x - w.x) ** 2 + (o.z - w.z) ** 2;
+  return race.worms.filter((o) => onRoad(o) && !o.mut[GENE.scales]).sort((a, b) => far(a) - far(b))[0] || null;
+}
+// Sends a worm skidding off that way (a direction, one long) at a speed. rough: hard enough to put it over the wall, if there's
+// one in the way. (Nothing shifts a worm made of lead.)
+export function shove(w, dx, dz, speed, rough = false) {
+  if (w.mut[GENE.lead] || w.star > 0) return false;
+  w.slide = { x: dx * speed, z: dz * speed, fades: 3, rough };
   return true;
 }
 // Says that something's happened that only the event that's on knows about: whatever noise that event has for it is made
@@ -59,6 +84,9 @@ export function stun(race, w, secs) {
 // not something heavy. Returns whether it worked.
 export function flatten(race, w, secs, heavy) {
   if (w.out || w.finished || w.fall > 0 || w.mut[GENE.shell] || (!heavy && (w.star > 0 || w.giant > 0)) || popped(race, w)) return false;
+  // (Glass breaks. Jelly springs back, almost at once: genes/deeds.js.)
+  if (w.mut[GENE.glass] && canCut(race, w)) { did(race, w, 'glass'); cutWorm(race, w); return true; }
+  if (w.mut[GENE.jelly]) { secs = 0.4; w.sprung = true; }
   w.flat = Math.max(w.flat, secs); w.spasm = null; w.queued = null;
   if (heavy) w.star = 0;
   race.events.push({ type: 'squash', idx: w.idx });
@@ -109,6 +137,7 @@ export function stepFlights(race, dt) {
 }
 // Throws a worm to another place along the road, head over heels.
 export function fling(race, w, by) {
+  if (w.mut[GENE.lead]) return did(race, w, 'lead');
   fly(race, w, by, { secs: 1.6, high: 6.5, dazed: 0.5 });
   race.events.push({ type: 'twirl', idx: w.idx });
 }
@@ -125,6 +154,7 @@ export function ride(race, w, s, lat, high = 0.01) {
 // Throws a worm clear of something that's gone off at a place.
 export function blast(race, w, x, z, by = 7) {
   if (w.star > 0 || w.giant > 0 || popped(race, w)) return;
+  if (w.mut[GENE.lead]) return did(race, w, 'lead');
   const from = locate(race.track, x, z, -1).s, on = along(race.track, from, locate(race.track, w.x, w.z, w.hint).s) >= 0;
   fly(race, w, on ? by : -by, { secs: 0.7, high: 2.6, lat: 1, dazed: 0.6 });
 }
@@ -154,14 +184,17 @@ export function carried(from, to, u) {
   const k = u * u * (3 - 2 * u);
   return [from.x + (to.x - from.x) * k, from.z + (to.z - from.z) * k, 0.5 + 2.9 * Math.min(1, u * 5) + 4.5 * Math.sin(Math.PI * u)];
 }
-// Sends a worm off the road, or kills it. Either way it's out of things for a moment, then back.
+// Sends a worm off the road, or kills it. Either way it's out of things for a moment, then back. Returns whether it went.
 export function drop(race, w, why) {
-  if (w.fall > 0 || w.out) return;
+  if (w.fall > 0 || w.out) return false;
+  // (One with a propeller goes straight up again, on a bit, and down in the middle of the road.)
+  if (why === 'fall' && w.mut[GENE.prop]) { did(race, w, 'prop'); w.slide = null; fly(race, w, 5, { secs: 1.2, high: 5 }); return false; }
   w.dead = why === 'die'; w.bit = why === 'bitten';
   w.pit = !w.dead && !w.bit && !!race.track.def.open; // (only a road with no walls has anything to fall into)
   w.fall = w.dead ? DEAD_TIME : w.bit ? BITE_TIME : w.pit ? FALL_TIME : OUT_TIME;
   Object.assign(w, { spasm: null, queued: null, stun: 0, tow: null, hosed: null, slide: null }); // (whatever was moving it about lets go)
   race.events.push({ type: why, idx: w.idx });
+  return true;
 }
 
 // ---- more worms

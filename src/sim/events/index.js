@@ -18,7 +18,7 @@
 //   end(race, ev)             when it's over
 //   chosen(race, ev)          the numbers of the worms it's singled out, for the red triangles and the watching camera
 //   watch(race, dt)           every step of every race, whatever's on, for one that needs to know what's gone before
-//   wet, hot  true if worms get wet while it's on, or if the sun's beating down on them
+//   wet, hot, dark  true if worms get wet while it's on, if the sun's beating down on them, or if it's hard to see
 //   quick     how many times over the race goes for each step of the clock while it's on
 //   rolls     the one item that's in every box while it's on
 //   parts     instead of all that, the events it's made of, one after another; each: seconds for each part, if not its own time
@@ -27,6 +27,7 @@
 //   send(ev) returns such a list, and show(ev, numbers) turns it back into whatever the pictures use
 //   slides    which of the numbers can be slid from one message to the next: p a place, a an angle, a dot neither
 import { birdOdds, weighted } from '../odds.js';
+import { GENE } from '../genes/index.js';
 import { racing, grounded, stepFlights } from '../acts.js';
 import sky from './sky.js';
 import hand from './hand.js';
@@ -67,12 +68,14 @@ function pickKind(race, kinds) {
   const few = birdOdds(race);
   return weighted(race.rng, kinds, (k) => (EVENT[k].odds || 1) * (EVENT[k].birdy ? few : 1));
 }
+// One of them, for something to happen to. (An invisible worm is mostly overlooked, if there's anyone else.)
+function choose(race, list) { const seen = list.filter((w) => !w.mut[GENE.unseen]); return race.rng.pick(seen.length && seen.length < list.length && race.rng() < 0.85 ? seen : list); }
 // The worms an event could single out.
 const suited = (race, d, live) => (d.visit ? live.filter((w) => grounded(w) && (!d.suits || d.suits(race, w))) : d.picks ? live.filter((w) => d.picks(race, w)) : []);
 
 function foresee(race, ev) {
   const live = racing(race), kind = pickKind(race, ev.may), d = EVENT[kind], able = live.length >= (d.needs || 1) ? suited(race, d, live) : [];
-  ev.omen = { kind, idx: able.length >= (d.least || 1) ? race.rng.pick(able).idx : -1 };
+  ev.omen = { kind, idx: able.length >= (d.least || 1) ? choose(race, able).idx : -1 };
   if (ev.omen.idx >= 0) race.events.push({ type: 'omen', idx: ev.omen.idx });
 }
 
@@ -99,7 +102,7 @@ export function begin(race, ev, force, target) {
   clearEvent(ev);
   ev.title = whole.parts ? kind : null; ev.parts = whole.parts ? whole.parts.slice(1) : [];
   ev.type = whole.parts ? whole.parts[0] : kind; ev.t = 0;
-  const d = EVENT[ev.type], pick = (able) => (omen && able.find((w) => w.idx === omen.idx)) || race.rng.pick(able);
+  const d = EVENT[ev.type], pick = (able) => (omen && able.find((w) => w.idx === omen.idx)) || choose(race, able);
   if (d.visit) {
     const able = suited(race, d, live);
     if (!able.length) return off();

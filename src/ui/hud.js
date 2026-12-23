@@ -6,7 +6,7 @@ import { charOf, hex } from '../characters.js';
 import { uiPx } from './settings.js';
 import { ITEM_NAMES } from '../sim/items/index.js';
 import { EVENT, chosen } from '../sim/events/index.js';
-import { GENE_NAMES } from '../sim/genes/index.js';
+import { GENE_NAMES, seesInDark } from '../sim/genes/index.js';
 import { lookOf } from '../looks/events/index.js';
 import { terminal } from '../looks/events/screen.js';
 import { STATE_SCREENS } from '../looks/states.js';
@@ -157,7 +157,7 @@ export class PlayerHud {
     if (this.flash > 0) { c.fillStyle = `rgba(255,255,255,${Math.min(0.8, this.flash * 3)})`; c.fillRect(X, Y, W, H); this.flash -= dt; }
     // An event may colour the whole picture: grey-blue in rain, hot orange in a heatwave, red under a blood moon.
     const ev = race.weather, look = lookOf(race), kind = ev.title || ev.type, wash = typeof look.wash === 'function' ? look.wash(ev) : look.wash, pen = { c, X, Y, W, H, m, text, width, fade };
-    if (wash) { c.fillStyle = wash; c.fillRect(X, Y, W, H); }
+    if (wash && !((look.dark || look.murky) && seesInDark(w))) { c.fillStyle = wash; c.fillRect(X, Y, W, H); } // (one that sees in the dark sees all of it)
     if (kind !== this.kind) { this.kind = kind; this.bannerT = kind === 'none' ? 0 : 2.6; }
     if (w.items !== this.items) { this.items = w.items; this.itemT = w.items ? 2 : 0; }
     this.bannerT = Math.max(0, (this.bannerT || 0) - dt); this.itemT = Math.max(0, (this.itemT || 0) - dt);
@@ -211,7 +211,7 @@ export class PlayerHud {
 
     // Minimap under the time: the track's centre line and a dot per worm, this player's on top.
     const ms = Math.max(44, Math.round(m * 0.22)), mx = Math.round(right - ms), my = Math.round(top + ts * 1.5), f = fitTrack(race.track, ms);
-    const murk = !!look.murky;
+    const murk = !!look.murky && !seesInDark(w);
     if (!murk) strokeTrack(c, race.track, f, ms, mx, my);
     for (const o of murk ? [] : [...race.worms].sort((a, b) => (a.idx === me) - (b.idx === me))) {
       c.beginPath(); c.arc(mx + o.x * f.k + f.ox, my + o.z * f.k + f.oz, Math.max(1.5, ms * (o.idx === me ? 0.045 : 0.03)), 0, 7);

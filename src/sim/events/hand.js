@@ -1,7 +1,7 @@
 // Random events: a giant hand comes down out of the sky and does something to one worm. (index.js says what each part
 // of an entry is for. All of these are visits: the hand picks a worm that suits, keeps it still, and does its deed.)
 import { locate, pointAt } from '../track.js';
-import { GENES, GENE, addGene } from '../genes/index.js';
+import { GENE, addGene, anyGene } from '../genes/index.js';
 import { makeWorm } from '../worm.js';
 import { makeAi } from '../ai.js';
 import { hurt, stun, cue, slipped, popped, MAX_WORMS, racing, grounded, onRoad, leader, last, fly, ride, fling, swapPlaces, cutWorm, canCut, leave, lapAt, along } from '../acts.js';
@@ -48,7 +48,7 @@ export default [
 
   // A syringe of something that gives the worm a mutation. (It runs on a while after the needle, for the screen to say which.)
   { key: 'gene', name: 'GENE SPLICE', banner: 'GENE SPLICE!', odds: 2, visit: true,
-    begin(race, ev) { ev.gene = Math.floor(race.rng() * GENES.length) % GENES.length; ev.len = 5.8; },
+    begin(race, ev) { ev.gene = anyGene(race.rng); ev.len = 5.8; },
     deed(race, ev, w) { addGene(w.mut, ev.gene); hurt(race, w, 'jab'); race.events.push({ type: 'mutation', idx: w.idx, gene: ev.gene }); },
     missed(ev) { ev.gene = -1; },
     send: (ev) => [ev.gene], show(ev, [g]) { ev.gene = g; } },
@@ -198,8 +198,8 @@ export default [
 
   // Scrubbed: everything that's stuck to it comes off, and it's left so soapy that nothing can hold it.
   { key: 'bath', name: 'BATH TIME', banner: 'BATH TIME!', visit: true,
-    suits(race, w) { const dirty = (o) => o.scarlet || o.patch > 0 || o.glam || o.heat > 0.1 || o.splat > 0 || o.slow > 0 || o.mut[GENE.sticky] > 0; return dirty(w) || !racing(race).some(dirty); },
-    deed(race, ev, w) { Object.assign(w, { scarlet: false, patch: 0, glam: false, heat: 0, splat: 0, slow: 0, suds: 8 }); addGene(w.mut, GENE.sticky, -9); cue(race, 'scrub', w); } },
+    suits(race, w) { const dirty = (o) => o.scarlet || o.patch > 0 || o.glam || o.heat > 0.1 || o.splat > 0 || o.slow > 0 || o.mut[GENE.sticky] > 0 || o.mut[GENE.stink] > 0; return dirty(w) || !racing(race).some(dirty); },
+    deed(race, ev, w) { Object.assign(w, { scarlet: false, patch: 0, glam: false, heat: 0, splat: 0, slow: 0, suds: 8 }); for (const g of [GENE.sticky, GENE.stink]) addGene(w.mut, g, -9); cue(race, 'scrub', w); } },
 
   // Into the hat goes a worm...
   { key: 'rabbit', name: 'HAT TRICK', banner: 'HAT TRICK!', visit: true, deed(race, ev, w) { w.bunny = 10; w.knot = 0; cue(race, 'poof', w); } },

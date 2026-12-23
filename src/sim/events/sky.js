@@ -3,7 +3,7 @@ import { locate, pointAt } from '../track.js';
 import { GENE } from '../genes/index.js';
 import { weighted } from '../odds.js';
 import { HATS } from '../states.js';
-import { stun, drop, fling, fly, flatten, blast, leave, chainGang, cue, grounded, onRoad, near, leader } from '../acts.js';
+import { stun, drop, fling, fly, flatten, blast, leave, chainGang, struck, did, cue, grounded, onRoad, near, leader } from '../acts.js';
 
 const WEATHER_FOR = [9, 13]; // how long rain (which floods the road as it goes on) or a heatwave lasts
 export const HAIL = { fall: 1.1, every: 0.22, reach: 1.8, high: 20 }; // seconds a stone takes to land, seconds between stones, how near it must land, how high it starts
@@ -30,7 +30,8 @@ export default [
       const rng = race.rng;
       for (const w of live) {
         if (w.bake === undefined) w.bake = rng.range(0.15, 1.1); // (one that's joined the race since)
-        if (w.star > 0 || w.finished || w.mut[GENE.photo] || w.brolly > 0 || rng() >= w.bake * dt) continue; // (photosynthesis: it likes the sun)
+        // (Photosynthesis likes the sun, and there's no baking ice. A vampire bakes three times as fast.)
+        if (w.star > 0 || w.finished || w.mut[GENE.photo] || w.mut[GENE.frosty] || w.brolly > 0 || rng() >= w.bake * (w.mut[GENE.vampire] ? 3 : 1) * dt) continue;
         w.heat += rng.range(0.07, 0.2); w.hurts++;
         race.events.push({ type: 'hurt', idx: w.idx });
         if (w.heat >= 1) { w.heat = 0; drop(race, w, 'die'); }
@@ -65,13 +66,12 @@ export default [
     begin(race, ev) { ev.len = race.rng.range(9, 12); },
     step(race, ev, dt, live) {
       for (const w of live) {
-        if (w.mut[GENE.sticky]) { w.slide = null; continue; } // (too sticky to slide)
-        if (w.wasSpasm && !w.spasm && !(w.stun > 0)) { const v = (w.wasSpasm.dist / w.wasSpasm.dur) * 0.5; w.slide = { x: w.wasSpasm.dx * v, z: w.wasSpasm.dz * v }; }
-        w.wasSpasm = w.spasm;
-        if (w.slide) { w.x += w.slide.x * dt; w.z += w.slide.z * dt; const k = Math.exp(-1.7 * dt); w.slide.x *= k; w.slide.z *= k; }
+        if (w.mut[GENE.sticky] || w.mut[GENE.frosty]) { w.slide = null; continue; } // (too sticky to slide, or used to it)
+        const sp = w.ended;
+        if (sp && !(w.stun > 0)) { const v = (sp.dist / sp.dur) * 0.5; w.slide = { x: sp.dx * v, z: sp.dz * v, fades: 1.7, rough: true }; }
       }
     },
-    end(race) { for (const w of race.worms) { w.slide = null; w.wasSpasm = null; } } },
+    end(race) { for (const w of race.worms) w.slide = null; } },
 
   // Hailstones come down round the worms, each with a shadow to warn of it; one that lands on a worm stuns it.
   { key: 'hail', name: 'HAIL', banner: 'HAIL!',
@@ -88,22 +88,26 @@ export default [
         if (h.done || ev.t < h.t) continue;
         h.done = true;
         race.events.push({ type: 'hailhit', x: h.x, z: h.z });
-        for (const w of live) if (!w.finished && !(w.brolly > 0) && near(w, h.x, h.z, HAIL.reach)) stun(race, w, 1.2);
+        for (const w of live) if (!w.finished && !(w.brolly > 0) && near(w, h.x, h.z, HAIL.reach)) {
+          if (w.mut[GENE.third]) { did(race, w, 'third'); continue; } // (it saw it coming)
+          const o = struck(race, w);
+          if (o) stun(race, o, 1.2);
+        }
       }
       ev.hail = ev.hail.filter((h) => ev.t < h.t + 0.25);
     },
     send: (ev) => ev.hail.flatMap((h) => [h.x, h.z, h.t]), show(ev, n) { ev.hail = []; for (let i = 0; i + 2 < n.length; i += 3) ev.hail.push({ x: n[i], z: n[i + 1], t: n[i + 2] }); } },
 
   // Fog hides the road, the map and the names; night puts the lights out; and in low gravity whatever goes up takes its time.
-  { key: 'fog', name: 'FOG', banner: 'FOG!', begin(race, ev) { ev.len = race.rng.range(10, 13); } },
-  { key: 'night', name: 'NIGHT', banner: 'NIGHT!', begin(race, ev) { ev.len = race.rng.range(10, 13); } },
+  { key: 'fog', name: 'FOG', banner: 'FOG!', dark: true, begin(race, ev) { ev.len = race.rng.range(10, 13); } },
+  { key: 'night', name: 'NIGHT', banner: 'NIGHT!', dark: true, begin(race, ev) { ev.len = race.rng.range(10, 13); } },
   { key: 'lowgrav', name: 'LOW GRAVITY', banner: 'LOW GRAVITY!', begin(race, ev) { ev.len = race.rng.range(10, 13); } },
 
-  // A gale: everyone's blown the same way, and wings are a sail. (data: which way.)
+  // A gale: everyone's blown the same way, and wings are a sail. (So is being full of helium. Lead stays put. data: which way.)
   { key: 'wind', name: 'WIND', banner: 'WIND!',
     begin(race, ev) { const a = race.rng.range(0, Math.PI * 2); ev.data = [Math.cos(a), Math.sin(a)]; ev.len = 10; },
     step(race, ev, dt, live) {
-      for (const w of live) if (onRoad(w) && !(w.star > 0)) { const f = 3.2 * (1 + 0.6 * w.mut[GENE.wings]); w.x += ev.data[0] * f * dt; w.z += ev.data[1] * f * dt; }
+      for (const w of live) if (onRoad(w) && !(w.star > 0) && !w.mut[GENE.lead]) { const f = 3.2 * (1 + 0.6 * w.mut[GENE.wings]) * (w.mut[GENE.helium] ? 1.8 : 1); w.x += ev.data[0] * f * dt; w.z += ev.data[1] * f * dt; }
     } },
 
   // Every second or so a place on the road flickers, and then lightning hits it. It runs along chains, and an umbrella or
@@ -124,7 +128,7 @@ export default [
         if (b.at) { b.x = b.at.x; b.z = b.at.z; }
         if (ev.t < b.t) continue;
         b.done = true;
-        const hit = new Set(up.filter((w) => near(w, b.x, b.z, BOLT.reach)).flatMap((w) => chainGang(race, w)));
+        const hit = new Set(up.filter((w) => near(w, b.x, b.z, BOLT.reach)).map((w) => struck(race, w)).filter(Boolean).flatMap((w) => chainGang(race, w)));
         cue(race, 'bolt', [...hit][0]);
         for (const w of hit) { w.brolly = 0; stun(race, w, 1.7); }
       }
@@ -171,7 +175,7 @@ export default [
 
   // A mirror ball comes down, and the road lights up. Nobody can move but on the beat, and then everybody does, together;
   // and whoever the spotlight's on is a star. (data: who that is.)
-  { key: 'disco', name: 'DISCO', banner: 'DISCO!',
+  { key: 'disco', name: 'DISCO', banner: 'DISCO!', dark: true,
     begin(race, ev) { ev.len = 13; ev.data = [-1]; },
     step(race, ev, dt, live) {
       const up = live.filter((w) => !w.finished), at = ev.t % BEAT;
@@ -190,7 +194,7 @@ export default [
 // What rain does to a worm this step: carries it along, and a worm held against the wall by the water
 // is, every so often, washed clean over it. Returns whether that happened.
 export function wash(race, w, dt) {
-  if (!w.wash || w.finished || w.mut[GENE.gills] || w.brolly > 0) return false; // (gills: it's at home in the wet)
+  if (!w.wash || w.finished || w.mut[GENE.gills] || w.mut[GENE.lead] || w.brolly > 0) return false; // (gills: it's at home in the wet)
   w.x += w.wash.x * dt; w.z += w.wash.z * dt;
   const loc = locate(race.track, w.x, w.z, w.hint), out = (w.wash.x * loc.tz - w.wash.z * loc.tx) * Math.sign(loc.lat);
   return Math.abs(loc.lat) > race.track.hw + 0.3 && out > 1 && race.rng() < 0.9 * dt;

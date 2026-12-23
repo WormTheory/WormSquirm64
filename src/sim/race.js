@@ -1,9 +1,11 @@
 // One race: the worms, the countdown, laps, places and when it's over. Each sixtieth of a second goes, in this order:
-// random events (events/), each worm's own move (worm.js), worms and each other (bumps.js), worms and the road
+// random events (events/), each worm's own move (worm.js) and whatever its mutations have it do (genes/deeds.js), worms and
+// each other (bumps.js), worms and the road
 // (ground.js), items (items/), things on the road (things/), and the order. Everything that happens is noted in
 // race.events, for the sounds, the pictures and the guests in an online race; whoever's running the race empties it.
 import { makeRng } from './rng.js';
-import { GENE } from './genes/index.js';
+import { GENE, neckOf } from './genes/index.js';
+import { stepDeeds, lunged } from './genes/deeds.js';
 import { buildTrack, locate } from './track.js';
 import { pressAction, stepWorm, assistedAim } from './worm.js';
 import { stepStates } from './states.js';
@@ -14,7 +16,6 @@ import { makeEvents, stepEvents, eventOn } from './events/index.js';
 import { stepBumps, stepChains } from './bumps.js';
 import { stepGround } from './ground.js';
 import { lineUp } from './carry.js';
-import { leave } from './acts.js';
 
 export const STEP = 1 / 60;
 const COUNTDOWN = 5;       // seconds before GO (the track's name shows for the first of them)
@@ -74,6 +75,7 @@ export class Race {
     // (Fast forward: everything but the clock and the event goes round several times over.)
     for (let k = eventOn(this).quick || 1; k > 0; k--) {
       this.stepWorms(dt);
+      stepDeeds(this, dt);
       stepBumps(this);
       stepChains(this, dt);
       stepGround(this, dt);
@@ -86,10 +88,10 @@ export class Race {
 
   // Each worm's own move, and the computer's worms making up their minds.
   stepWorms(dt) {
-    const wx = this.weather, n = this.worms.length, { wet, hot } = eventOn(this), back = wx.type === 'reverse';
+    const wx = this.weather, n = this.worms.length, { wet, hot, dark } = eventOn(this), back = wx.type === 'reverse';
     for (const w of this.worms) {
-      w.wet = !!wet; w.hot = !!hot;
-      stepStates(w, dt);
+      w.wet = !!wet; w.hot = !!hot; w.dark = !!dark; w.back = back;
+      stepStates(w, dt, w.mut[GENE.brain] ? 2 : 1); // (a big brain gets over things in half the time)
       if (w.out) continue;
       if (w.finished && w.spot) {
         // A finished worm slides over to its dancing spot.
@@ -102,21 +104,20 @@ export class Race {
       if (w.ai) stepAi(w.ai, o, o === w ? here : locate(this.track, o.x, o.z, o.hint), dt, this.rng);
       // Looking generally the right way is as good as looking exactly the right way.
       // (In a mix-up everything's back to front: a worm goes the opposite way to where it looks. A computer worm
-      // works that out after a few seconds; a player has to turn the camera round.)
-      const mixed = wx.type === 'dizzy' && !(w.ai && wx.t >= (w.wise || 0));
+      // works that out after a few seconds; a player has to turn the camera round. One that's back to front already is used to it.)
+      const mixed = wx.type === 'dizzy' && !w.mut[GENE.turned] && !(w.ai && wx.t >= (w.wise || 0));
       w.aim = assistedAim(w.look + (mixed ? Math.PI : 0), Math.atan2(here.tx, here.tz));
       const action = stepWorm(w, dt, this.rng, n > 1 ? w.rank / (n - 1) : 0.5);
       if (!action) continue;
-      // (A sticky worm leaves a little glue where it's been, now and then.)
-      if (w.mut[GENE.sticky] && this.rng() < 0.3) leave(this, 'glue', w.x, w.z, { owner: w.idx, grace: 3, life: 3.5 });
+      lunged(this, w);
       this.events.push({ type: 'spasm', idx: w.idx, action });
     }
   }
 
-  // The order: finishers by time, then the rest by how far they've got, then any the bird took.
+  // The order: finishers by time, then the rest by how far they've got (to the tips of their noses), then any the bird took.
   sortOrder() {
-    const cls = (w) => (w.finished ? 0 : w.out ? 2 : 1);
-    this.order = [...this.worms].sort((a, b) => cls(a) - cls(b) || (a.finished ? a.finishTime - b.finishTime : b.prog - a.prog));
+    const cls = (w) => (w.finished ? 0 : w.out ? 2 : 1), nose = (w) => w.prog + neckOf(w.mut);
+    this.order = [...this.worms].sort((a, b) => cls(a) - cls(b) || (a.finished ? a.finishTime - b.finishTime : nose(b) - nose(a)));
     this.order.forEach((w, r) => { w.rank = r; });
   }
 

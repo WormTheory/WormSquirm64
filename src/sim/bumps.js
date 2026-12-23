@@ -1,5 +1,6 @@
 // Worms and each other: shoving, and pulling on chains.
-import { GENE } from './genes/index.js';
+import { GENE, weightOf } from './genes/index.js';
+import { touched } from './genes/deeds.js';
 import { stun, flatten, onRoad } from './acts.js';
 import { CHAIN } from './events/pairs.js';
 
@@ -12,6 +13,7 @@ function bump(race, a, b) {
   if (b.star > 0 && !(a.stun > 0)) stun(race, a, 1);
   // A giant flattens whatever it rolls into.
   if (b.giant > 0 && !(a.flat > 0)) flatten(race, a, 3);
+  touched(race, b, a);
 }
 
 export function stepBumps(race) {
@@ -21,8 +23,8 @@ export function stepBumps(race) {
     if (!onRoad(a) || !onRoad(b)) continue; // (a finished worm dances where it stopped, in nobody's way)
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
     if (d >= WIDE || d < 1e-4) continue;
-    // (A worm with antlers doesn't give way to one without.)
-    const p = (WIDE - d) / d, ka = a.mut[GENE.antlers] && !b.mut[GENE.antlers] ? 0 : b.mut[GENE.antlers] && !a.mut[GENE.antlers] ? 1 : 0.5;
+    // (Each gives way as much as the other's harder to shift. One with antlers doesn't, to one without.)
+    const p = (WIDE - d) / d, ka = weightOf(b.mut) / (weightOf(a.mut) + weightOf(b.mut));
     a.x -= dx * p * ka; a.z -= dz * p * ka; b.x += dx * p * (1 - ka); b.z += dz * p * (1 - ka);
     bump(race, b, a); bump(race, a, b);
   }

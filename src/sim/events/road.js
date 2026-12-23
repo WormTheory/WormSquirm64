@@ -1,6 +1,6 @@
 // Random events: the road itself, and what's done to it. (index.js says what each part of an entry is for.)
 import { locate, pointAt } from '../track.js';
-import { popped, slipped, cutWorm, canCut, fling, fly, ride, stun, blast, cue, onRoad, near, leader, last, racing, leave, along } from '../acts.js';
+import { popped, slipped, cutWorm, canCut, fling, fly, ride, blast, cue, onRoad, near, leader, last, racing, leave, along } from '../acts.js';
 
 const SNOW = { speed: 12.5, from: 1.1, most: 3.4, roll: 9 }; // the snowball: how fast, how big across it starts and can get, how many seconds it rolls for
 export const TRAIN = { wait: 3, speed: 24, from: 72, long: 40 };  // seconds till it reaches the road, how fast it goes, how far off it starts and how long it is
