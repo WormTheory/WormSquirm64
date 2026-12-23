@@ -14,6 +14,8 @@ const { chromium } = require('playwright');
   const key = async (k, wait = 150) => { await page.keyboard.press(k); await page.waitForTimeout(wait); };
   const ws = (fn, arg) => page.evaluate(fn, arg);
   const check = (what, ok) => { console.log((ok ? 'ok    ' : 'FAIL  ') + what); if (!ok) fails.push(what); };
+  // (Items are kept out of it: a pair of shears, say, would make pieces of its own.)
+  const noItems = () => ws(() => { const r = window.__ws.race; for (const b of r.boxes) b.t = 1e9; r.things = []; for (const w of r.worms) w.kit = {}; });
   const finish = () => ws(() => {
     const r = window.__ws.race, A = ['SQUIRM', 'WIGGLE', 'FLOP'];
     for (let n = 0; r.state !== 'done' && n < 90000; n++) { if (n % 12 === 0) r.worms.forEach((w) => { if (w.human) r.press(w.idx, A[(n / 12) % 3]); }); r.step(1 / 60); }
@@ -21,7 +23,7 @@ const { chromium } = require('playwright');
   await page.goto(url); await page.waitForTimeout(800);
   // Main menu -> Grand Prix -> keyboard as player 1 -> first worm -> first cup.
   for (const k of ['Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter']) await key(k);
-  await page.waitForTimeout(5600);
+  await noItems(); await page.waitForTimeout(5600);
   const me = await ws(() => window.__ws.G.players[0].me);
 
   await ws((me) => window.__ws.event('split', me), me);
@@ -42,14 +44,13 @@ const { chromium } = require('playwright');
   await finish(); await page.waitForTimeout(2400); await shot('results');
   const table = await page.locator('.panel table').innerText();
   check('the score screen shows $60.00, a scarlet A and both halves', table.includes('$60.00') && /\bA\b/.test(table) && table.includes('Front of') && table.includes('Back of'));
-  await key('Enter'); await page.waitForTimeout(900); // next race
+  await key('Enter'); await page.waitForTimeout(900); await noItems(); // next race
   check('the second race starts with the worm still in two, the money and the letter', await ws(() => { const r = window.__ws.race; return r.worms.length === 9 && r.worms.filter((w) => w.cuts > 0).length === 2 && r.worms.some((w) => w.money === 60) && r.worms.some((w) => w.scarlet); }));
   await ws(() => { const r = window.__ws.race; while (r.clock < 2) r.step(1 / 60); }); await page.waitForTimeout(600); await shot('race2');
   // Half a worm cut again makes two quarters.
   const halfIdx = await ws(() => window.__ws.race.worms.find((w) => w.cuts > 0).idx);
   await ws((i) => { const w = window.__ws.race.worms[i]; window.__ws.session.points[w.char + (w.pid ? 'b' + w.pid : '')] = 9; }, halfIdx);
-  // (With no items about: a worm that's been sprung into the air can't be cut.)
-  await ws((i) => { const r = window.__ws.race, w = r.worms[i]; for (const b of r.boxes) b.t = 999; Object.assign(w, { lift: 0, fall: 0, flight: null, tow: null }); window.__ws.event('split', i); }, halfIdx); await page.waitForTimeout(4500); await shot('quarters');
+  await ws((i) => { const r = window.__ws.race, w = r.worms[i]; Object.assign(w, { lift: 0, fall: 0, flight: null, tow: null }); window.__ws.event('split', i); }, halfIdx); await page.waitForTimeout(4500); await shot('quarters');
   check('cutting a half makes two quarters, ten worms in all', await ws((i) => { const r = window.__ws.race; return r.worms.length === 10 && r.worms[i].cuts === 2 && r.worms[9].cuts === 2 && r.worms.filter((w) => w.root === r.worms[i].root).length === 3 && !r.worms[9].human && !!r.worms[9].ai; }, halfIdx));
   check('and the points the half had are shared between the quarters', await ws((i) => { const r = window.__ws.race, k = (w) => w.char + (w.pid ? 'b' + w.pid : ''), p = window.__ws.session.points; return p[k(r.worms[i])] === 4.5 && p[k(r.worms[9])] === 4.5; }, halfIdx));
   // The beach, looking out to sea, for the island's shore.

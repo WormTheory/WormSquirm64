@@ -70,13 +70,19 @@ const path = require('path');
 
   await host.key('Enter', 6200); // START, then wait out the countdown
   check('both are racing', await host.ws(() => window.__ws.phase) === 'race' && await guest.ws(() => window.__ws.phase) === 'race');
+  // (The host takes down where everybody is as it goes, to compare with what the guest is shown, which is always a little behind.)
+  await host.ws(() => { window.__trail = []; setInterval(() => { const r = window.__ws.race; if (r) window.__trail.push([r.clock, r.worms.map((w) => [w.x, w.z])]); }, 15); });
   const keys = ['KeyJ', 'KeyK', 'KeyL', 'KeyI'];
   for (let i = 0; i < 24; i++) { await host.page.keyboard.press(keys[i % 4]); await guest.page.keyboard.press(keys[(i + 1) % 4]); await host.page.waitForTimeout(240); }
   await host.shot('race'); await guest.shot('race');
-  const pos = (t) => t.ws(() => window.__ws.race.worms.map((w) => [w.x, w.z, w.count]));
-  const [hp, gp] = [await pos(host), await pos(guest)];
-  const far = Math.max(...hp.map((w, i) => Math.hypot(w[0] - gp[i][0], w[1] - gp[i][1])));
-  check(`the guest shows the worms where the host has them (furthest apart: ${far.toFixed(2)})`, far < 3);
+  const shown = await guest.ws(() => { const r = window.__ws.race; return { clock: r.clock, at: r.worms.map((w) => [w.x, w.z]) }; });
+  const far = await host.ws(({ clock, at }) => {
+    const T = window.__trail, i = T.findIndex((e) => e[0] >= clock), [t0, a] = T[i - 1], [t1, b] = T[i], u = (clock - t0) / (t1 - t0 || 1);
+    // (Not counting one that was in two places at about that moment, by way of a portable hole, say.)
+    return Math.max(...at.map(([x, z], k) => (Math.hypot(b[k][0] - a[k][0], b[k][1] - a[k][1]) > 2.5 ? 0 : Math.hypot(a[k][0] + (b[k][0] - a[k][0]) * u - x, a[k][1] + (b[k][1] - a[k][1]) * u - z))));
+  }, shown);
+  const hp = await host.ws(() => window.__ws.race.worms.map((w) => [w.x, w.z, w.count]));
+  check(`the guest shows the worms where the host had them (furthest apart: ${far.toFixed(2)})`, far < 1);
   const mine = await guest.ws(() => window.__ws.G.players[0].me);
   check(`the guest's presses move its worm on the host (${hp[mine][2]} spasms)`, hp[mine][2] > 10);
 
