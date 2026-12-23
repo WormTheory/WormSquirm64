@@ -5,7 +5,7 @@
 //   harm    true if a touch is something that a star, a bubble or a hat saves the other worm from
 //   lunge(race, w, c)             done each time it lunges
 //   step(race, w, dt, c)          done all the time
-// c has: n, how many of the mutation it has; here, where it is on the road (track.js, locate); and round(r), everybody else
+// c has: n, how many of the mutation it has; here, where it is on the road (acts.js, whereabouts); and round(r), everybody else
 // who's out on the road within that many metres of it.
 // A deed or a touch reports itself afterwards (unless it returns false), for the noise and the picture that go with it: see did
 // in acts.js, which a lunge or a step has to call for itself.
@@ -13,7 +13,7 @@ import { locate } from '../track.js';
 import { GENE, addGene, anyGene } from './index.js';
 import { THING } from '../things/index.js';
 import { stopped } from '../states.js';
-import { stun, shove, struck, popped, wear, fly, leave, did, near, onRoad } from '../acts.js';
+import { stun, shove, struck, popped, wear, fly, leave, did, near, onRoad, onward, whereabouts } from '../acts.js';
 
 // The way from one worm to another, one long.
 const way = (w, o) => { const dx = o.x - w.x, dz = o.z - w.z, d = Math.hypot(dx, dz); return d > 1e-3 ? [dx / d, dz / d, d] : [1, 0, 0]; };
@@ -54,7 +54,7 @@ export const DEEDS = {
   puffer: { again: 4, touch(race, w) { w.puffed = 2.2; }, step(race, w, dt, c) { if (w.puffed > 0) for (const o of c.round(2.1)) if (!o.slide && stun(race, o, 0.35)) push(w, o, 8); } },
   gas: { often: [6, 10], deed(race, w, c) {
     behind(race, w, c, 'cloud', 1.5, { grace: 3, life: 3.5 });
-    fly(race, w, 4 + c.n, { secs: 0.55, high: 1.1, lat: 1 });
+    fly(race, w, (4 + c.n) * onward(race), { secs: 0.55, high: 1.1, lat: 1 });
   } },
   peacock: { often: [7, 11], deed(race, w, c) { w.fanned = 2.6; for (const o of c.round(10)) if (o.prog < w.prog && !(o.star > 0)) { o.awed = 1.4; o.spasm = null; } } },
   frosty: { often: [2.5, 4.5], again: 4, harm: true,
@@ -62,7 +62,7 @@ export const DEEDS = {
     touch(race, w, o) { if (o.mut[GENE.frosty]) return false; o.frozen = 1.1; o.spasm = o.queued = null; } },
   // (Lit, unless it's got wet lately. An umbrella keeps it going.)
   candle: { step(race, w) {
-    if ((w.wet && !(w.brolly > 0)) || w.suds > 0 || w.frozen > 0) { if (!(w.snuffed > 0)) did(race, w, 'candle'); w.snuffed = 4; }
+    if ((w.wet && !(w.brolly > 0)) || w.suds > 0 || w.soaked > 0 || w.frozen > 0) { if (!(w.snuffed > 0)) did(race, w, 'candle'); w.snuffed = 4; }
     w.lit = !(w.snuffed > 0);
   } },
   gloves: { step(race, w, dt, c) {
@@ -78,7 +78,7 @@ export const DEEDS = {
     for (const t of race.things) {
       if (!THING[t.type] || !THING[t.type].loose || !near(t, x, z, 2.6)) continue;
       const l = locate(race.track, t.x, t.z, here.i), side = (t.x - w.x) * here.tz - (t.z - w.z) * here.tx >= 0 ? 1 : -1;
-      if (Math.abs(l.lat) > race.track.hw - 0.4 && l.lat * side > 0) continue; // (as far as it'll go)
+      if (Math.abs(l.lat) > race.track.hw - 0.4 && l.lat * side * onward(race) > 0) continue; // (as far as it'll go)
       t.x += here.tz * side * 9 * dt; t.z -= here.tx * side * 9 * dt;
       if (!t.swept) { t.swept = true; did(race, w, 'tache'); }
     }
@@ -86,7 +86,7 @@ export const DEEDS = {
   wheels: { step(race, w) { const sp = w.ended; if (sp && !w.mut[GENE.lead]) { const v = (sp.dist / sp.dur) * 0.2; w.slide = { x: sp.dx * v, z: sp.dz * v, fades: 1.1 }; } } },
   jelly: { again: 0.8,
     touch(race, w, o) { push(o, w, 4); return push(w, o, 7); },
-    step(race, w) { if (w.sprung && !(w.flat > 0)) { w.sprung = false; fly(race, w, 6, { secs: 0.8, high: 3.6, lat: 0.7 }); did(race, w, 'jelly'); } } },
+    step(race, w) { if (w.sprung && !(w.flat > 0)) { w.sprung = false; fly(race, w, 6 * onward(race), { secs: 0.8, high: 3.6, lat: 0.7 }); did(race, w, 'jelly'); } } },
   // The best of whatever it's got: failing that its hat, and failing that up to a dollar.
   thief: { again: 1.5, touch(race, w, o) {
     const k = GOODS.find((g) => o[g] > 0);
@@ -97,7 +97,7 @@ export const DEEDS = {
   } },
 };
 const LIST = Object.entries(DEEDS).map(([key, d]) => ({ key, i: GENE[key], ...d })), TOUCHES = LIST.filter((d) => d.touch), LUNGES = LIST.filter((d) => d.lunge);
-const about = (race, w, d) => ({ n: w.mut[d.i], here: locate(race.track, w.x, w.z, w.hint), round: (r) => race.worms.filter((o) => o !== w && onRoad(o) && near(o, w.x, w.z, r)) });
+const about = (race, w, d) => ({ n: w.mut[d.i], here: whereabouts(race, w), round: (r) => race.worms.filter((o) => o !== w && onRoad(o) && near(o, w.x, w.z, r)) });
 
 export function stepDeeds(race, dt) {
   for (const w of race.worms) for (const d of LIST) {

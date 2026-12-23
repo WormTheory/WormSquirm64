@@ -11,7 +11,7 @@ import { THINGS } from '../src/sim/things/index.js';
 import { Carry, keyOf } from '../src/sim/carry.js';
 import { EVENT_LOOKS } from '../src/looks/events/index.js';
 import GENE_LOOKS from '../src/looks/genes/index.js';
-import THING_LOOKS from '../src/looks/things.js';
+import THING_LOOKS from '../src/looks/things/index.js';
 import { STATE_LOOKS } from '../src/looks/states.js';
 import { ITEM_SOUNDS } from '../src/sound/items.js';
 import { DEED_SOUNDS, LUNGE_SOUNDS } from '../src/sound/genes.js';
@@ -117,9 +117,9 @@ for (const [what, go] of [['a giant', (r, a, b) => { b.giant = 5; }], ['a star',
 }
 {
   const r = make(2), w = r.worms[0];
-  Object.assign(w, { magnet: { n: 3, t: 0.7 }, egg: 4, shield: 9, wed: 1, money: 30, hosed: { side: 1, t: 2 }, scarlet: true, patch: 3 });
+  Object.assign(w, { magnet: 3, egg: 4, shield: 9, wed: 1, money: 30, soaked: 2, scarlet: true, patch: 3 });
   cutWorm(r, w); const t = r.worms[2];
-  check("a cut-off piece doesn't share what was happening to its worm", !t.magnet && !t.egg && !t.shield && !t.hosed && t.wed < 0);
+  check("a cut-off piece doesn't share what was happening to its worm", !t.magnet && !t.egg && !t.shield && !t.soaked && t.wed < 0);
   check('but does share its money and what it wore', t.money === 15 && w.money === 15 && t.patch + w.patch === 3 && t.cuts === 1 && !!t.ai);
 }
 {
@@ -148,8 +148,8 @@ for (const [what, go] of [['a giant', (r, a, b) => { b.giant = 5; }], ['a star',
 // ---- items
 {
   const r = make(2), w = r.worms[1];
-  w.egg = 0.3; w.magnet = { n: 3, t: 0.2 }; drop(r, w, 'fall'); const n = w.items; run(r, 1.5);
-  check("an egg and a magnet wait for a worm that's off the road", w.items === n && w.egg > 0 && w.magnet.n === 3);
+  w.egg = 0.3; w.magnet = 3; w.kit.pull = 0.2; drop(r, w, 'fall'); const n = w.items; run(r, 1.5);
+  check("an egg and a magnet wait for a worm that's off the road", w.items === n && w.egg > 0 && w.magnet === 3);
   run(r, 4); check('and go off once it is back', w.items > n && !(w.egg > 0));
 }
 {
@@ -260,7 +260,7 @@ const fine = (r) => r.worms.every((w) => ['x', 'z', 's', 'prog', 'lift', 'fall',
       while (r.weather.type !== 'none' && secs < 60) { follow(r, g, 0.5, () => { seen = seen || g.weather.type !== 'none'; }); secs += 0.5; if (!fine(r) || !fine(g)) throw new Error('a worm is nowhere'); }
       if (secs >= 60) throw new Error('never ends');
       if (!seen) throw new Error('guests are not told');
-      run(r, 6); const lost = r.weather.type !== 'none' ? [] : r.worms.filter((w) => !w.out && (w.lift > 0 && !w.flight || (!(w.fall > 0) && !w.finished && Math.abs(locate(r.track, w.x, w.z, -1).lat) > r.track.hw + 3)));
+      run(r, 6); const lost = r.weather.type !== 'none' ? [] : r.worms.filter((w) => !w.out && (w.lift > 0 && !w.flight && !(w.surf > 0) && !(w.shaken > 0) || (!(w.fall > 0) && !w.finished && Math.abs(locate(r.track, w.x, w.z, -1).lat) > r.track.hw + 3)));
       if (lost.length) throw new Error('left ' + lost.map((w) => w.idx).join() + ' off the road');
       if (!fine(r)) throw new Error('a worm is nowhere');
     } catch (e) { wrong.push(`${key} on ${TRACKS[track].name}: ${e.message}`); }

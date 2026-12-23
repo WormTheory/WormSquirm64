@@ -9,8 +9,15 @@ const GLANCE = 3.2, BACK = 10; // seconds spent looking up at something new in t
 const far = new THREE.Vector3();
 const wide = new THREE.PerspectiveCamera(62, 4 / 3, 0.5, 900);
 
-// Something has just appeared overhead: every player's camera tips up to it for a moment, then comes back down.
-export function lookUp() { for (const p of game.stage.players) p.glance = GLANCE; }
+// Something has just appeared overhead: every player's camera tips up to it for a moment, then comes back down. Where it is,
+// is up to the event that's on, or at says (x, y, z): that's only worth a glance, half way there, from anyone it's in front of.
+export function lookUp(at = null) {
+  for (const p of game.stage.players) {
+    const me = game.stage.race.worms[p.me];
+    if (at && (at.x - me.x) * Math.sin(p.cam.yaw) + (at.z - me.z) * Math.cos(p.cam.yaw) < 5) continue;
+    p.glance = GLANCE; p.sight = at;
+  }
+}
 
 export function follow(p, dt) {
   const { race, fx } = game.stage, me = race.worms[p.me], c = p.cam, k = 1 - Math.exp(-dt * 6), cp = Math.cos(c.pitch), look = lookOf(race), back = p.back || BACK;
@@ -23,9 +30,9 @@ export function follow(p, dt) {
   p.camera.lookAt(c.fx, 1.2 + (me.lift || 0), c.fz);
   if (p.glance > 0) {
     p.glance -= dt;
-    if (look.glance) {
-      const u = 1 - p.glance / GLANCE, b = ease(u / 0.3) * ease((1 - u) / 0.3);
-      look.glance(fx, p.camera, far, race.weather);
+    if (p.sight || look.glance) {
+      const u = 1 - p.glance / GLANCE, b = ease(u / 0.3) * ease((1 - u) / 0.3) * (p.sight ? 0.5 : 1);
+      if (p.sight) far.set(p.sight.x, p.sight.y, p.sight.z); else look.glance(fx, p.camera, far, race.weather);
       p.camera.lookAt(c.fx + (far.x - c.fx) * b, 1.2 + (far.y - 1.2) * b, c.fz + (far.z - c.fz) * b);
     }
   }

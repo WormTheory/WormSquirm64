@@ -1,7 +1,7 @@
 // Photographs everything there is, so that somebody can look at it: every random event as a player sees it, and from the side
 // of the road (each twice, at different moments), every state a worm can be in, everything that can be left on the
-// road, every mutation (from the side, and as its
-// player sees it while it's doing whatever it does) and every item, close to.
+// road, every mutation (from the side, and as its player sees it while it's doing whatever it does) and every item (as its
+// player sees it, and a little later from beside the road).
 //   node tools/gallery.cjs <url> <folder> [what: events, states, things, genes, items (all of them)] [names, or 1/3 for the first of three shares]
 const { chromium } = require('playwright');
 
@@ -13,6 +13,10 @@ const FIRST = {
   arrest: (r, me) => { r.worms[me].money = 0; }, elastic: () => {},
 };
 const DOING = { puffer: { puffed: 2 }, peacock: { fanned: 2.4 }, gloves: { punch: 0.4 }, tail: { docked: 13 }, candle: { snuffed: 3 }, sleepy: { asleep: 1.5 }, vampire: { boost: 1 } }; // (a mutation at work)
+// What else goes with a state; the numbers that two of some sorts of thing have (a: another worm); and when an item's worth looking at.
+const IN = { hats: { hats: 41253 }, heat: { heat: 0.9 }, patch: { patch: 4 }, balloon: { lift: 2 }, magnet: { magnet: 3 }, jet: { lift: 2.6 }, pogo: { lift: 1.2 }, surf: { lift: 1.6 }, shaken: { lift: 1.6 }, pill: { pill: 0.7 }, gift: { gift: 0.5 }, docked: { docked: 13 } };
+const NUMBERS = { line: ['ab', 'ab'], wave: [1, 1], plunger: ['a', 'a'], die: [4, 0], shears: [0.3, 0.6], anchor: ['a+', 'a+'], pinata: [0, 2], tramp: [0, 0.8], firework: [0.7, 1.9], skin: ['a', 'a'] };
+const WHEN = { HOOK: [0.2, 0.4], JETPACK: [1, 1.7], POGO: [1, 1.9], KEY: [0.6, 2.4], SURF: [0.7, 1.8], PLUNGER: [0.4, 1.4], TEA: [0.8, 1.2], BOX: [0.8, 1.6], PILL: [0.5, 0.8], DICE: [0.5, 1.4], SHEARS: [0.45, 0.62], DOLL: [0.4, 1.1], ANCHOR: [0.2, 1.2], KARAOKE: [0.6, 1.4], MAGNIFIER: [0.8, 1.8], BOOMERANG: [0.4, 1.2], BOWLING: [0.35, 0.7], HOLES: [0.1, 0.9], TRAMPOLINE: [0.45, 1.1], WHOOPEE: [1.7, 2.1], PINATA: [0.4, 1.4], FIREWORK: [1.6, 2.4], PRESENTS: [0.6, 0.85], ALARM: [0.35, 0.6], VACUUM: [0.9, 2.2], SHOVEL: [0.4, 0.7] };
 const LAST = ['crown', 'bus']; // (events that come for whoever's at the back)
 
 (async () => {
@@ -59,11 +63,30 @@ const LAST = ['crown', 'bus']; // (events that come for whoever's at the back)
   // Close to, from the side: a worm in each state, with each mutation, and just after using each item.
   // (Without the words round the edge, unless there's something on the picture itself to see.)
   const close = (k, words) => ws(([back, words]) => { const { G } = window.__ws, p = G.players[0]; p.side = true; p.back = back; p.cam.yaw = window.__fwd() + 2.3; p.cam.pitch = 0.3; if (!words) p.hud.update = () => {}; }, [k, words]);
-  if (!what || what === 'states') for (const key of wanted(lists.states)) { const { me } = await race(5.5); await close(5.2, ['asleep', 'splat', 'hid'].includes(key)); await ws(([key, me]) => { const w = window.__ws.race.worms[me]; w[key] = key === 'hats' ? 41253 : key === 'heat' ? 0.9 : key === 'patch' ? 4 : 5; if (key === 'balloon') { w.lift = 2; } }, [key, me]); await shoot('st-' + key); }
-  if (!what || what === 'things') for (const key of wanted(lists.things)) { const { me } = await race(5.5); await ws(([key, me]) => { const { race: r, G } = window.__ws, w = r.worms[me], a = window.__fwd(); r.worms.forEach((o) => { if (o !== w) { o.x += Math.sin(a) * 30; o.z += Math.cos(a) * 30; } }); for (const [i, d, l] of [[0, 4, -1.6], [1, 6, 1.6]]) r.things.push({ type: key, x: w.x + Math.sin(a) * d + Math.cos(a) * l, z: w.z + Math.cos(a) * d - Math.sin(a) * l, life: 99, grace: 0, owner: me, target: -1, n: i, r: 1.6, to: 1.6, vx: 0, vz: 0, a: 0 }); G.players[0].back = 5.5; G.players[0].hud.update = () => {}; }, [key, me]); await shoot('th-' + key); }
+  if (!what || what === 'states') for (const key of wanted(lists.states)) { const { me } = await race(5.5); await close(5.2, ['asleep', 'splat', 'hid', 'boxed'].includes(key)); await ws(([key, me, more]) => { Object.assign(window.__ws.race.worms[me], { [key]: 5 }, more); }, [key, me, IN[key] || {}]); await shoot('st-' + key); }
+  if (!what || what === 'things') for (const key of wanted(lists.things)) {
+    const { me } = await race(5.5);
+    await ws(([key, me, num]) => {
+      const { race: r, G } = window.__ws, w = r.worms[me], a = window.__fwd(), [side, two] = [(me + 1) % 8, (me + 2) % 8];
+      r.worms.forEach((o) => { if (o !== w) { o.x += Math.sin(a) * 30; o.z += Math.cos(a) * 30; } });
+      const at = (d, l) => ({ x: w.x + Math.sin(a) * d + Math.cos(a) * l, z: w.z + Math.cos(a) * d - Math.sin(a) * l }); Object.assign(r.worms[side], at(9, 2.4)); Object.assign(r.worms[two], at(9, -2.4));
+      for (const [i, d, l] of [[0, 4, -1.6], [1, 6, 1.6]]) r.things.push({ type: key, ...at(d, l), life: 99, grace: 0, owner: me, target: -1, n: num ? num.map((n) => (n === 'a' ? side : n === 'ab' ? side + 100 * two : n === 'a+' ? side + 0.9 : n))[i] : i, r: 1.6, to: 1.6, vx: 0, vz: 0, a: 0 });
+      G.players[0].back = 5.5; G.players[0].hud.update = () => {};
+    }, [key, me, NUMBERS[key]]);
+    await shoot('th-' + key);
+  }
   if (!what || what === 'genes') for (const key of wanted(lists.genes)) { const { me } = await race(5.5); await close(5.2); await ws(([i, me]) => { window.__ws.race.worms[me].mut[i] = 1; }, [lists.genes.indexOf(key), me]); await shoot('ge-' + key);
     await ws(([me, more]) => { const { race: r, G } = window.__ws, w = r.worms[me], p = G.players[0]; window.__go(0.3); Object.assign(w, more); p.side = false; delete p.back; p.cam.pitch = 0.4; }, [me, DOING[key] || {}]); if (DOING[key]) await page.waitForTimeout(400); await shoot('ge-' + key + '-2'); }
-  if (!what || what === 'items') for (const key of wanted(lists.items)) { const { me } = await race(9); await ws(([key, me]) => { window.__ws.race.worms[me].money = 3; window.__ws.give(me, key); window.__ws.G.players[0].back = 9; window.__go(0.7); }, [key, me]); await shoot('it-' + key); }
+  // (Each item twice: as its player sees it, with two others not far ahead, and a little later from beside the road.)
+  if (!what || what === 'items') for (const key of wanted(lists.items)) {
+    const { me } = await race(9), [first, second] = WHEN[key] || [0.7, 1.3];
+    await ws(([key, me, first]) => {
+      const { race: r, G, give } = window.__ws, w = r.worms[me], a = window.__fwd();
+      r.worms.forEach((o, i) => { if (o === w) return; const k = (i - me + 8) % 8, d = k < 3 ? 1 + k * 6 : -4 - k * 4, l = [0, -2, 2.2, 3, -3, 1, -1, 2][k]; Object.assign(o, { x: w.x + Math.sin(a) * d + Math.cos(a) * l, z: w.z + Math.cos(a) * d - Math.sin(a) * l, s: w.s + d, prog: w.prog + d, hint: -1, lazy: k < 3 ? 0.5 : 1 }); });
+      w.money = 3; window.__go(0.1); give(me, key); G.players[0].back = 9; window.__go(first);
+    }, [key, me, first]);
+    await shoot(`it-${key}-1`); await ws((s) => window.__go(s), second - first); await aside(true); await drawn(); await page.screenshot({ path: `${out}/it-${key}-2.png` }); await aside(false);
+  }
   console.log('errors:', errs.length ? [...new Set(errs)].slice(0, 6) : 'none');
   await browser.close();
   process.exit(errs.length ? 1 : 0);

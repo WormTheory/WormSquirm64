@@ -6,6 +6,7 @@ import { CHARS } from '../characters.js';
 import { MUTATIONS, segsOf, girthOf, noGenes } from '../sim/genes/index.js';
 import { centreNear } from '../sim/track.js';
 import { FALL_TIME, DROP_PART, OUT_TIME, LIE_PART, BITE_TIME, BITE_LIE, PLASTER_PART, carried } from '../sim/acts.js';
+import { SWALLOW } from '../sim/items/list.js';
 import { lam, part, melt, BLACK, BALL } from './build.js';
 import { marks, accessory, wolfKit } from './trimmings.js';
 import GENE_LOOKS from './genes/index.js';
@@ -16,6 +17,7 @@ import { lookOf } from './events/index.js';
 const SEGS = 10, GAP = 0.5;
 const ANIM = 0.65; // seconds one press's wobble lasts, however short the lunge under it
 const CROWN = 0.85; // how far above the middle of the head a hat sits
+const POGO = 3.4; // how far up its stick the head of a worm on one is
 const CUBE = new THREE.BoxGeometry(1.7, 1.7, 1.7), DISC = new THREE.CircleGeometry(1, 8), SHADOW = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
 const BROWN = new THREE.Color(0x7a4a22), FUR = new THREE.Color(0x2e2420), WHITE = new THREE.Color(0xffffff);
 const NO_GENES = noGenes(), NO_LOOK = {}, UP = new THREE.Vector3(), ADD = new THREE.Color();
@@ -63,8 +65,8 @@ export class WormView {
 
   // An ordinary body, with nothing that mutations do to one. (genes/index.js has what each of these is.)
   plain() { this.stand = 0; this.bob = 0; this.neck = 0; this.turned = false; this.boxy = false; this.clear = 1; this.squash = 1; this.glows = []; this.swells = []; this.stretches = []; }
-  // How much bigger than usual one of its balls is.
-  swell(i, w, time) { let k = 1; for (const fn of this.swells) k *= fn(i, this.n, w, time); return k; }
+  // How much bigger than usual one of its balls is. (A pill can be seen going down.)
+  swell(i, w, time) { let k = w.pill > 0 ? 1 + 0.9 * Math.exp(-((i - (1 - w.pill / SWALLOW) * this.n) ** 2) / 1.3) : 1; for (const fn of this.swells) k *= fn(i, this.n, w, time); return k; }
 
   // How many balls long it is. The two small ones at the tail are always the same two: new ones go in ahead of them.
   resize(n) {
@@ -150,7 +152,7 @@ export class WormView {
         const f = this.meshes[Math.max(0, i - 1)].position, r = this.meshes[Math.min(n - 1, i + 1)].position;
         obj.rotation.set(0, Math.atan2(f.x - r.x, f.z - r.z) + (p.turn || 0), 0);
       }
-      if (p.move) p.move(time, w);
+      if (p.move) p.move(time, w, this.race);
     }
   }
 
@@ -209,6 +211,8 @@ export class WormView {
     else if (w.haunt > 0) c.setRGB(0.12, 0.16, 0.36);  // (a ghost on it: cold)
     else if (w.frozen > 0) c.setRGB(0.16, 0.34, 0.5);  // (frozen stiff)
     else if (w.pale > 0) c.setRGB(0.42, 0.42, 0.5);    // (as white as a sheet: something's been at it)
+    else if (w.soaked > 0) c.setRGB(0.02, 0.16, 0.36); // (wet through)
+    else if (w.blush > 0) c.setRGB(0.5, 0.04, 0.1);    // (mortified)
     else { c.setRGB(0.18 * Math.min(1, w.heat || 0), 0, 0); for (const glow of this.glows) { ADD.setRGB(0, 0, 0); glow(ADD, time, w, this.base[0]); c.add(ADD); } }
     this.mats[1].emissive.copy(c); this.mats[2].emissive.copy(c);
     const burnt = wolf ? 2 : w.fall > 0 && w.dead ? 0.75 : Math.round(0.5 * Math.min(1, w.heat || 0) * 20) / 20;
@@ -218,6 +222,7 @@ export class WormView {
 
   // race: the race it's in, for the track (to know where a fallen worm will be put back) and the event that's on.
   update(w, time, race) {
+    this.race = race;
     // A worm the bird has taken isn't there any more. (Nor is one that's been taken to the nest and not eaten, until the
     // last moment, when it falls back out of the sky.)
     this.group.visible = !w.out && !(w.nested && w.fall > 0.7);
@@ -274,6 +279,7 @@ export class WormView {
       hung = w.pit ? [c.x, c.z, 10 - 6.6 * ((e - DROP_PART) / (FALL_TIME - DROP_PART))] : carried(w, c, (e - LIE_PART) / (OUT_TIME - LIE_PART));
     }
     // (With the cartridge knocked, the balls of its body come out in the wrong order, and change their minds about it.)
+    const stick = w.pogo > 0 && !flat && !fell && !bitten && !(w.stun > 0);
     const order = look.jumble ? this.meshes.map((_, i) => i).sort((a, b) => noise(a + Math.floor(time * 2.5) * 31 + w.idx) - noise(b + Math.floor(time * 2.5) * 31 + w.idx)) : null;
     for (let i = 0; i < this.n; i++) {
       const a = Math.max(i, 1), fat = this.swell(i, w, time), big = small * this.rad[i] * this.girth * fat, m = this.meshes[order ? order[i] : i];
@@ -297,10 +303,12 @@ export class WormView {
       // Rearing up to change: the front of it stands straight up off the fifth ball, head thrown back, shaking.
       if (rear && i < 4) { y = big + (4 - i) * gap * 0.92; lat = 0.06 * Math.sin(time * 45 + i * 2); }
       if (w.bow > 0 && i < 6 && !flat) y = big + 0.9 * small * Math.sin((Math.PI * i) / 5.5);         // a bow: its nose on the ground and its neck in the air
+      if (w.laugh > 0 && !flat) { y += 0.28 * small * Math.abs(Math.sin(time * 15 - i * 0.5)); lat = 0.22 * Math.sin(time * 31 - i); }                // helpless
       if (w.asleep > 0) { y = big * (1 + 0.12 * Math.sin(time * 2.4 - i * 0.5)); lat = 0.25 * Math.sin(i * 0.9); } // (breathing)
       if (hung) y = Math.max(big, hung[2] - i * 0.36 * small);
       else if (fell && w.pit) y -= e * e * 30;
-      if (w.lift > 0) y = Math.max(y, w.lift - i * 0.45 * small * Math.min(1, w.lift / 3));   // dangling from whatever has it
+      if (w.surf > 0) { y = w.lift + big; lat = 0.2 * Math.sin(time * 4 - i * 0.5); }          // (flat on the board)
+      else if (w.lift > 0) y = Math.max(y, w.lift - i * (w.jet > 0 ? 0.14 : 0.45) * small * Math.min(1, w.lift / 3)); // dangling from whatever has it, or streaming out behind
       if (w.knot > 0) { lat += 0.4 * Math.sin(i * 2.4); y += big * 1.2 * (i % 3); }
       if (this.stand && !flat && !lying && !hung && !(w.dug > 0)) y += (this.stand + this.bob * Math.sin(time * 2.3 - i * 0.45)) * small; // on legs it stands clear of the ground (or it floats)
       if (this.neck && i === 0 && !flat && !lying && !hung && !rear && !(w.lift > 0) && !(w.dug > 0) && !(w.asleep > 0)) y += this.neck * big; // its head's up in the air
@@ -308,10 +316,13 @@ export class WormView {
       if (w.dug > 0) y -= 1.1;                                                                // digging: only a ridge of it shows
       // (Wobbles are as big as the worm is: a small piece of one shakes a small way.)
       lat *= small;
-      const up = rear && i < 4, x = hung ? hung[0] + 0.1 * Math.sin(time * 9 + i) : up ? px[4] + lat : px[i] + dz * lat, z = hung ? hung[1] : up ? pz[4] : pz[i] - dx * lat;
+      const up = rear && i < 4;
+      let x = hung ? hung[0] + 0.1 * Math.sin(time * 9 + i) : up ? px[4] + lat : px[i] + dz * lat, z = hung ? hung[1] : up ? pz[4] : pz[i] - dx * lat;
+      // On a pogo stick it's wound round the pole from top to bottom. (The spring gives, when it's down.)
+      if (stick) { const k = 1 - i / (this.n - 1), turn = i ? i * 1.25 : 0, r = i ? 0.42 * small : 0; x = px[0] + r * Math.sin(turn); z = pz[0] + r * Math.cos(turn); y = (w.lift || 0) + small * (0.75 + (POGO - 0.75) * k) * (1 - 0.2 * Math.max(0, 1 - (w.lift || 0) / 0.6)); }
       m.position.set(x, y, z);
       m.scale.set(big * (flat ? 1.5 : 1), big * (flat ? 0.2 : 1), big * (flat ? 1.5 : 1));
-      if (m === this.head) m.rotation.set(rear ? -1.1 : w.bow > 0 ? 0.7 : 0, Math.atan2(dx, dz) + (w.stun > 0 ? time * 18 : 0) + (this.turned ? Math.PI : 0), lying ? 2.5 : 0);
+      if (m === this.head) m.rotation.set(rear ? -1.1 : w.bow > 0 ? 0.7 : w.awed > 0 ? -0.55 : 0, Math.atan2(dx, dz) + (w.stun > 0 ? time * 18 : 0) + (this.turned ? Math.PI : 0), lying ? 2.5 : 0);
       else if (this.boxy) m.rotation.y = Math.atan2(dx, dz);
       this.shade(i, x, z, big * Math.max(0.4, 1 - (y - big) * 0.3), !(w.fall > 0) && !(w.lift > 0));
     }

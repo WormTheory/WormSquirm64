@@ -68,8 +68,8 @@ function pickKind(race, kinds) {
   const few = birdOdds(race);
   return weighted(race.rng, kinds, (k) => (EVENT[k].odds || 1) * (EVENT[k].birdy ? few : 1));
 }
-// One of them, for something to happen to. (An invisible worm is mostly overlooked, if there's anyone else.)
-function choose(race, list) { const seen = list.filter((w) => !w.mut[GENE.unseen]); return race.rng.pick(seen.length && seen.length < list.length && race.rng() < 0.85 ? seen : list); }
+// One of them, for something to happen to. (If there's anyone else, an invisible worm is mostly overlooked, and one under a box altogether.)
+function choose(race, list) { const seen = list.filter((w) => !(w.boxed > 0) && (!w.mut[GENE.unseen] || race.rng() < 0.15)); return race.rng.pick(seen.length ? seen : list); }
 // The worms an event could single out.
 const suited = (race, d, live) => (d.visit ? live.filter((w) => grounded(w) && (!d.suits || d.suits(race, w))) : d.picks ? live.filter((w) => d.picks(race, w)) : []);
 
@@ -115,6 +115,7 @@ export function begin(race, ev, force, target) {
   race.events.push({ type: 'event', kind: ev.type });
 }
 
+const settled = (race) => { const live = racing(race); return live.filter(grounded).length * 2 >= live.length; };
 export function stepEvents(race, dt) {
   const ev = race.weather;
   stepFlights(race, dt); // (whatever threw them)
@@ -128,7 +129,8 @@ export function stepEvents(race, dt) {
     if (race.summon) { const s = race.summon; race.summon = null; ev.omen = null; begin(race, ev, s.kind, s.target); if (ev.type !== 'none') return; }
     ev.next -= dt;
     if (ev.next <= OMEN && !ev.omen && ev.on && ev.may.length) foresee(race, ev);
-    if (ev.next <= 0) begin(race, ev);
+    // (It holds off for a moment if most of them are up in the air, for whatever reason: it'd go by without them.)
+    if (ev.next <= 0 && (settled(race) || ev.next < -3)) begin(race, ev);
     return;
   }
   ev.t += dt;

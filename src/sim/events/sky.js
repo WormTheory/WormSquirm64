@@ -120,7 +120,7 @@ export default [
       if (ev.nextBolt <= 0 && up.length && ev.t < ev.len - 1.2) {
         ev.nextBolt = rng.range(0.7, 1.3);
         // (It's meant for where the worm will be by then; but one with an umbrella up it can't miss.)
-        const w = weighted(rng, up, (o) => 1 + (o.brolly > 0 ? 7 : 0) + (o.magnet || o.mut[GENE.magnetic] ? 4 : 0)), l = locate(race.track, w.x, w.z, w.hint), p = pointAt(race.track, l.s + rng.range(1, 5), l.lat + rng.range(-1.6, 1.6));
+        const w = weighted(rng, up, (o) => 1 + (o.brolly > 0 ? 7 : 0) + (o.magnet > 0 || o.mut[GENE.magnetic] ? 4 : 0)), l = locate(race.track, w.x, w.z, w.hint), p = pointAt(race.track, l.s + rng.range(1, 5), l.lat + rng.range(-1.6, 1.6));
         ev.bolts.push({ x: p.x, z: p.z, t: ev.t + BOLT.warn, at: w.brolly > 0 ? w : null });
       }
       for (const b of ev.bolts) {

@@ -1,14 +1,15 @@
 // What shows on a worm while something's the matter with it, by the state's key (sim/states.js has what each does).
 // Each entry puts its pieces on with the WormView's builder b (see trimmings.js), the first time a worm's seen in that
 // state, and they're there for as long as it lasts. (What changes the shape or the colour of the whole worm, like being
-// flattened, or a were-wolf-worm, is in wormview.js.) Below them are the states that put something else in the worm's
-// place, and the ones that get in the way of its player's view.
+// flattened, or a were-wolf-worm, is in wormview.js.) The states that come of having an item are in gear.js. Below them are
+// the states that put something else in the worm's place, and the ones that get in the way of its player's view.
 import * as THREE from '../../vendor/three.module.min.js';
 import { HATS } from '../sim/states.js';
 import { lam, lit, part, melt, mark, BALL, BOX, CONE, TUBE } from './build.js';
 import { makeRabbit } from './beasts.js';
 import { HAT_HIGH, makeAnyHat, showHat } from './hats.js';
 import { sign } from './vehicles.js';
+import gear, { carton } from './gear.js';
 
 const SPARK = new THREE.OctahedronGeometry(1, 0), loose = (w) => !(w.fall > 0) && !(w.lift > 0);
 // What the strikers' placards say.
@@ -18,6 +19,7 @@ const hatAt = (w, k) => { const s = String(w.hats || ''); return w.hats > 0 && k
 const sparks = (g, colour) => { const mat = lit(colour); return [0, 1, 2, 3].map(() => part(g, SPARK, mat)); };
 
 export const STATE_LOOKS = {
+  ...gear,
   // Stars circling a stunned head.
   stun: (b) => b.put(0, (g) => { const list = sparks(g, 0xffe24a); return (t) => list.forEach((m, k) => { const a = t * 7 + (k * Math.PI) / 2; m.position.set(Math.cos(a) * 1.5, 1.5, Math.sin(a) * 1.5); m.scale.setScalar(0.32); m.rotation.set(t * 6, t * 5, 0); }); }, { level: true, when: loose }),
   // Sparkles round a starred one.
@@ -69,6 +71,7 @@ export const STATE_LOOKS = {
 const under = () => { const m = mark(0x000000, { transparent: true, opacity: 0.3, depthWrite: false }); m.position.y = 0.04; return m; };
 export const STAND_INS = {
   hid: null,
+  boxed: carton,
   bunny: {
     make: (colour, dark) => { const g = new THREE.Group(), r = makeRabbit(colour, dark), s = under(); s.scale.setScalar(0.75); r.scale.setScalar(1.25); g.add(r, s); g.userData = { r, s }; return g; },
     pose(m, w, { time, facing, hop, small, flat }) {
@@ -99,4 +102,10 @@ export const STATE_SCREENS = {
   // Its eyelids.
   asleep({ c, X, Y, W, H }, n, t) { const shut = 0.36 + 0.07 * Math.sin(t * 2.4); c.fillStyle = 'rgba(6,4,16,.88)'; c.fillRect(X, Y, W, H * shut); c.fillRect(X, Y + H * (1 - shut), W, H * shut); },
   hid({ c, X, Y, W, H }) { c.fillStyle = 'rgba(0,0,0,.42)'; c.fillRect(X, Y, W, H); },
+  // Out through the slot in the front of the box.
+  boxed({ c, X, Y, W, H }) {
+    const x = W * 0.045, top = H * 0.1, low = H * 0.07; c.fillStyle = '#a87838';
+    for (const r of [[X, Y, W, top], [X, Y + H - low, W, low], [X, Y, x, H], [X + W - x, Y, x, H]]) c.fillRect(...r);
+    c.fillStyle = '#7c5424'; for (const r of [[X + x, Y + top, W - 2 * x, 3], [X + x, Y + H - low - 3, W - 2 * x, 3], [X + x, Y + top, 3, H - top - low], [X + W - x - 3, Y + top, 3, H - top - low]]) c.fillRect(...r);
+  },
 };

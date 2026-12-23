@@ -1,6 +1,7 @@
 // Worms and each other: shoving, and pulling on chains.
 import { GENE, weightOf } from './genes/index.js';
 import { touched } from './genes/deeds.js';
+import { bumped } from './items/index.js';
 import { stun, flatten, onRoad } from './acts.js';
 import { CHAIN } from './events/pairs.js';
 
@@ -14,6 +15,7 @@ function bump(race, a, b) {
   // A giant flattens whatever it rolls into.
   if (b.giant > 0 && !(a.flat > 0)) flatten(race, a, 3);
   touched(race, b, a);
+  bumped(race, b, a);
 }
 
 export function stepBumps(race) {

@@ -1,7 +1,7 @@
 // A worm and the road: falling off it and coming back, the walls, how far round it's got, the laps and the line.
 import { locate, pointAt } from './track.js';
 import { GENE, neckOf } from './genes/index.js';
-import { drop, onRoad, lapAt, along } from './acts.js';
+import { drop, onRoad, onward, lapAt, along } from './acts.js';
 import { wash } from './events/sky.js';
 
 const OVER = 2.8; // how far beyond a wall a worm that goes over it ends up
@@ -54,7 +54,7 @@ function skid(race, dt) {
 
 export function stepGround(race, dt) {
   skid(race, dt);
-  const tr = race.track, L = tr.length, open = !!tr.def.open, back = race.weather.type === 'reverse';
+  const tr = race.track, L = tr.length, open = !!tr.def.open, back = onward(race) < 0;
   for (const w of race.worms) {
     // (A worm in the air or on a hook comes down somewhere else: where it was on the road is no guide to where it'll be.)
     if (w.out || w.lift > 0 || w.tow) { w.hint = -1; continue; }

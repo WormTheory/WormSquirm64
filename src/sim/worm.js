@@ -34,8 +34,8 @@ export function makeWorm(idx, char, human, x, z) {
     lift: 0, out: false,    // how high something is carrying it, and whether it's out of the race for good
     hurts: 0,               // how many times it's been hurt
     items: 0, item: -1,     // how many items it's had, and the last one
-    flight: null, tow: null, hosed: null, slide: null, toss: null, // what's moving it about: through the air, on a hook, a hose, ice, or thrown
-    magnet: null,           // the boxes on their way to it
+    flight: null, tow: null, slide: null, toss: null, // what's moving it about: through the air, on a hook, ice, or thrown
+    kit: {},                // whatever the items it's had need to remember (items/list.js)
     wet: false, hot: false, dark: false, back: false, // it's raining on it; there's a heatwave; it's dark; and forwards is backwards
     ended: null,            // the lunge that ended in the step just gone, if one did
     due: {},                // when each of its mutations is next to do something (genes/deeds.js)
@@ -80,6 +80,7 @@ function startSpasm(w, action, rng, rankFrac) {
   if (r < TUNE.pGood) err = ((rng() + rng() + rng() - 1.5) / 1.5) * 0.75;
   else if (r < TUNE.pGood + TUNE.pSide) err = (rng() < 0.5 ? -1 : 1) * rng.range(0.9, 2.0);
   else err = Math.PI + rng.range(-0.5, 0.5);
+  if (w.wound > 0) err = 0; // (clockwork: dead straight)
   // (A square one goes dead ahead, dead sideways or dead back. And an accordion's lunges are long and short in turn.)
   const a = w.aim + (w.mut[GENE.square] ? Math.round((err * wild) / (Math.PI / 2)) * (Math.PI / 2) : err * wild), reach = w.mut[GENE.accordion] ? (w.count % 2 ? 1.7 : 0.45) : 1;
   for (const k in w.tired) if (k !== action) w.tired[k] = Math.max(0, w.tired[k] - 2);

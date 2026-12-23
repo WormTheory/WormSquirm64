@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   page.on('pageerror', (e) => errs.push(e.message));
   const ws = (fn, arg) => page.evaluate(fn, arg);
-  const check = (what, ok) => { console.log((ok ? 'ok    ' : 'FAIL  ') + what); if (!ok) fails.push(what); };
+  const check = (what, ok, more = '') => { console.log((ok ? 'ok    ' : 'FAIL  ') + what + (ok || more === '' ? '' : `  (${more})`)); if (!ok) fails.push(what); };
   await page.goto(url); await page.waitForTimeout(800);
   await ws(() => window.__ws.quick(1, 0)); await page.waitForTimeout(6000);
   const me = await ws(() => window.__ws.G.players[0].me);
@@ -17,9 +17,10 @@ const { chromium } = require('playwright');
   await ws(() => { const r = window.__ws.race; r.weather.on = false; r.weather.next = Infinity; r.boxes.forEach((b) => { b.t = 1e9; }); window.__ws.G.players[0].cam.pitch = 0.4; });
   await run(8);
   // Every item there is, one after another, with the race running in between: nothing should break.
-  const count = await ws((me) => { const { race } = window.__ws; let n = 0; for (let k = 0; k < 27; k++) { const mid = race.order[Math.floor(race.order.length / 2)]; window.__ws.give(mid.idx, k); n++; for (let s = 0; s < 90; s++) race.step(1 / 60); } return n; }, me);
-  check('all 27 items can be used', count === 27);
-  await ws(() => { const r = window.__ws.race; r.things.length = 0; r.worms.forEach((w) => { w.egg = 0; w.magnet = null; w.hic = 0; w.sauce = 0; w.stun = 0; }); });
+  const count = await ws((me) => { const { race } = window.__ws; let n = 0; for (let k = 0; k < window.__ws.lists.items.length; k++) { const mid = race.order[Math.floor(race.order.length / 2)]; window.__ws.give(mid.idx, k); n++; for (let s = 0; s < 90; s++) race.step(1 / 60); } return n; }, me);
+  check(`all ${count} items can be used`, count === await ws(() => window.__ws.lists.items.length));
+  // (And then nobody has anything the matter with them, or left to come.)
+  await ws(() => { const { race: r, lists } = window.__ws; r.things.length = 0; r.worms.forEach((w) => { for (const k of lists.states) w[k] = 0; Object.assign(w, { kit: {}, flight: null, tow: null, slide: null, lift: 0 }); }); });
   await run(1);
   const one = (item, fn, arg) => ws(([me, item, fn, arg]) => { window.__ws.give(me, item); return null; }, [me, item]);
   // Compost, salt and a decoy are left on the road.
@@ -34,7 +35,7 @@ const { chromium } = require('playwright');
   check('everyone else has hiccups', await ws((me) => window.__ws.race.worms.every((w) => (w.idx === me ? !(w.hic > 0) : w.hic > 5 || w.out || w.finished)), me));
   const before = await ws((me) => window.__ws.race.worms[me].items, me);
   await one(26); await run(5.5);
-  check('the egg hatched into something', await ws((me) => window.__ws.race.worms[me].items, me) === before + 2);
+  { const got = await ws((me) => window.__ws.race.worms[me].items, me); check('the egg hatched into something', got === before + 2, got - before); }
   await one(17); await run(7); // (they wait for it, if one of them has sent it up in the air)
   check('the magnet brought three more', await ws((me) => window.__ws.race.worms[me].items, me) === before + 6);
   // The shovel: forwards, underground.

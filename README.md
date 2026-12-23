@@ -59,7 +59,7 @@ from the tables. An entry has two halves with the same key: what it does and wha
 | a random event | `src/sim/events/` (a file for each sort) | `src/looks/events/` |
 | an item | `src/sim/items/list.js` | a noise in `src/sound/items.js` |
 | a mutation | `src/sim/genes/list.js`, and `deeds.js` beside it if it does something | `src/looks/genes/`, and any noise in `src/sound/genes.js` |
-| something to leave on the road | `src/sim/things/list.js` | `src/looks/things.js` |
+| something to leave on the road | `src/sim/things/list.js` | `src/looks/things/` |
 | something that can be the matter with a worm | `src/sim/states.js` | `src/looks/states.js` |
 
 The comment at the top of each table says what can go in an entry. `src/sim/acts.js` has the things that can be done to a

@@ -121,7 +121,7 @@ export default [
       ev.tape = race.tape; race.tape = []; ev.len = TAPE.play + 0.1;
       ev.who = racing(race).filter((w) => ev.tape[0][w.idx]);
       // (Whatever's just happened to them hasn't happened yet.)
-      for (const w of ev.who) Object.assign(w, { flight: null, tow: null, slide: null, hosed: null, fall: 0, dead: false, bit: false, pit: false, nested: 0 });
+      for (const w of ev.who) Object.assign(w, { flight: null, tow: null, slide: null, soaked: 0, fall: 0, dead: false, bit: false, pit: false, nested: 0 });
     },
     step(race, ev) {
       const at = Math.max(0, 1 - ev.t / TAPE.play) * (ev.tape.length - 1), i = Math.floor(at), u = at - i, L = race.track.length;

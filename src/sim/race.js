@@ -13,6 +13,7 @@ import { makeAi, stepAi } from './ai.js';
 import { makeBoxes, stepItems } from './items/index.js';
 import { stepThings } from './things/index.js';
 import { makeEvents, stepEvents, eventOn } from './events/index.js';
+import { onward } from './acts.js';
 import { stepBumps, stepChains } from './bumps.js';
 import { stepGround } from './ground.js';
 import { lineUp } from './carry.js';
@@ -23,7 +24,7 @@ const AFTER_WINNER = 30;   // the race is called this long after the first worm 
 const DRAW_AFTER = 7.5;    // and this long after the bird has eaten the last player
 
 // Which way is forwards at a place on the road, as an angle: up the road, or down it while Reverse is on.
-export const forwards = (race, loc) => Math.atan2(loc.tx, loc.tz) + (race.weather.type === 'reverse' ? Math.PI : 0);
+export const forwards = (race, loc) => Math.atan2(loc.tx, loc.tz) + (onward(race) < 0 ? Math.PI : 0);
 
 // The worm that number i's controls work: its own, unless they've been crossed with somebody else's.
 const wired = (race, i) => { const pair = race.weather.wires; return !pair || !pair.includes(i) ? i : pair[pair[0] === i ? 1 : 0]; };
@@ -88,7 +89,7 @@ export class Race {
 
   // Each worm's own move, and the computer's worms making up their minds.
   stepWorms(dt) {
-    const wx = this.weather, n = this.worms.length, { wet, hot, dark } = eventOn(this), back = wx.type === 'reverse';
+    const wx = this.weather, n = this.worms.length, { wet, hot, dark } = eventOn(this), back = onward(this) < 0;
     for (const w of this.worms) {
       w.wet = !!wet; w.hot = !!hot; w.dark = !!dark; w.back = back;
       stepStates(w, dt, w.mut[GENE.brain] ? 2 : 1); // (a big brain gets over things in half the time)
@@ -107,6 +108,8 @@ export class Race {
       // works that out after a few seconds; a player has to turn the camera round. One that's back to front already is used to it.)
       const mixed = wx.type === 'dizzy' && !w.mut[GENE.turned] && !(w.ai && wx.t >= (w.wise || 0));
       w.aim = assistedAim(w.look + (mixed ? Math.PI : 0), Math.atan2(here.tx, here.tz));
+      // (Somebody else has the controls, and is holding one of them hard over: round and round it goes.)
+      if (w.remote > 0) w.aim = w.kit.round = (w.kit.round || w.aim) + 5.5 * dt; else w.kit.round = 0;
       const action = stepWorm(w, dt, this.rng, n > 1 ? w.rank / (n - 1) : 0.5);
       if (!action) continue;
       lunged(this, w);

@@ -1,11 +1,9 @@
-// What the things on the road look like (sim/things has what they do). For each sort: make() builds one, facing +z and
-// standing at the origin; draw(m, t, v, n), if there is one, is called for each of them, each time the picture's drawn, to
-// turn it, bob it or whatever. t is the thing, n its one number, and v the RoadView (v.race, v.time).
-import * as THREE from '../../vendor/three.module.min.js';
-import { charOf } from '../characters.js';
-import { lam, lit, model, part, melt, mark, BLACK, BALL, BOX, CONE, DISC, ROCK, TUBE } from './build.js';
-import { makeAnyHat, showHat } from './hats.js';
-import { makeClown } from './beasts.js';
+// What's been dropped, spilt, thrown, or left lying about on the road. (index.js says how each of these is made up.)
+import * as THREE from '../../../vendor/three.module.min.js';
+import { charOf } from '../../characters.js';
+import { lam, lit, model, part, melt, mark, BLACK, BALL, BOX, CONE, DISC, ROCK, TUBE } from '../build.js';
+import { makeAnyHat, showHat } from '../hats.js';
+import { makeClown } from '../beasts.js';
 
 // A patch with a ragged edge, lying on the road: r is how far across it is, and rough how ragged.
 const patch = (r, rough, n = 14) => { const sh = new THREE.Shape(); for (let k = 0; k <= n; k++) { const a = (k / n) * Math.PI * 2, d = r * (1 - rough * (0.5 + 0.5 * Math.sin((k % n) * 2.7))); sh[k ? 'lineTo' : 'moveTo'](d * Math.cos(a), d * Math.sin(a)); } return new THREE.ShapeGeometry(sh); };
@@ -19,7 +17,20 @@ export default {
   peel: { make: () => melt(model((g) => { const out = lam(0xf8d820), inside = lam(0xfff4b0), tip = lam(0x6a4818); for (let k = 0; k < 4; k++) { const f = new THREE.Group(); f.rotation.y = k * 1.571 + 0.4; part(f, BOX, out, 0, 0.34, 0.3, 0.36, 0.1, 0.62, 0.72); part(f, BOX, out, 0, 0.1, 0.78, 0.3, 0.1, 0.56, 0.12); part(f, BOX, inside, 0, 0.3, 0.38, 0.24, 0.06, 0.6, 0.72); part(f, BOX, inside, 0, 0.17, 0.78, 0.2, 0.04, 0.5, 0.12); part(f, BOX, tip, 0, 0.08, 1.06, 0.14, 0.1, 0.12); g.add(f); } part(g, BOX, out, 0, 0.6, 0, 0.26, 0.36, 0.26, 0, 0.4); part(g, BOX, tip, 0, 0.84, 0, 0.15, 0.2, 0.15, 0, 0.4); })), draw(m, t) { m.rotation.y = t.x * 3 + t.z; } },
   pebble: rolling(ROCK, 0x9a9aa4, 0.36, 0.4),
   homing: rolling(ROCK, 0xe03828, 0.4, 0.45),
-  mole: { make: () => model((g) => { part(g, new THREE.ConeGeometry(0.75, 0.6, 6), lam(0x6a4424), 0, 0.3, 0); }), draw: tumble },
+  // It goes along just under the road, pushing it up as it goes, with its head out to see where it's going.
+  mole: { make: () => model((g) => {
+    const h = new THREE.Group(), fur = lam(0x4a3a40), pink = lam(0xf098a8), hat = lam(0xf8c820), earth = [lam(0x6a4424), lam(0x5a381c), lam(0x7c522c)];
+    part(h, BALL, fur, 0, 0.55, 0, 0.62, 0.72, 0.62); part(h, CONE, fur, 0, 0.55, 0.62, 0.34, 0.7, 0.3, Math.PI / 2); part(h, BALL, pink, 0, 0.55, 1.02, 0.17);
+    for (const s of [-1, 1]) { part(h, BALL, BLACK, s * 0.27, 0.86, 0.5, 0.09); part(h, BOX, lam(0xffffff), s * 0.09, 0.3, 0.72, 0.14, 0.22, 0.06); }
+    part(h, BALL, hat, 0, 1, -0.06, 0.6, 0.42, 0.6); part(h, TUBE, hat, 0, 0.98, 0, 0.72, 0.08, 0.72); part(h, TUBE, lit(0xfffff0), 0, 1.2, 0.5, 0.18, 0.2, 0.18, Math.PI / 2); melt(h); g.add(h);
+    const paws = [-1, 1].map((s) => { const q = new THREE.Group(); q.position.set(s * 0.72, 0.3, 0.35); part(q, BALL, pink, 0, 0, 0.12, 0.3, 0.12, 0.34); for (const k of [-1, 0, 1]) part(q, CONE, lam(0xfcf4e0), k * 0.16, 0, 0.5, 0.06, 0.26, 0.06, Math.PI / 2); g.add(q); return q; });
+    return { h, paws, clods: Array.from({ length: 11 }, (_, k) => part(g, ROCK, earth[k % 3], 0, 0, 0, 0.36 + 0.14 * (k % 3))) };
+  }), draw(m, t, v) {
+    const { h, paws, clods } = m.userData, T = v.time;
+    v.face(m); h.position.y = 0.12 * Math.sin(T * 13); h.rotation.z = 0.16 * Math.sin(T * 9); paws.forEach((q, k) => { q.rotation.x = 0.9 * Math.sin(T * 17 + k * Math.PI); });
+    // (The earth it's turned over: a ring of it round about, and a tail of it behind.)
+    clods.forEach((c, k) => { const a = k * 0.9, back = k > 6 ? 1.1 + (k - 7) * 0.62 : 0; c.position.set(back ? 0.3 * Math.sin(k * 2.3) : 0.95 * Math.sin(a), 0.08 + 0.12 * Math.abs(Math.sin(T * 11 + k)), back ? -back : 0.8 * Math.cos(a)); c.rotation.set(T * 3 + k, k, 0); });
+  } },
   // Glue: a yellow puddle, shiny, with bubbles in it that never quite burst.
   glue: { make: () => { const g = layers([[patch(1.75, 0.3), 0x98a010], [patch(1.6, 0.3), 0xd0dc30], [DISC, 0xf4fcb0, -0.55, -0.45, 0.7, 0.5, 0.11], [DISC, 0xf4fcb0, 0.5, 0.5, 0.7, 0.34, 0.09]]); g.userData.bubbles = [0, 1, 2].map((k) => part(g, BALL, lam(0xe4ec60), 0.8 * Math.sin(k * 2.2), 0.05, 0.75 * Math.cos(k * 2.2))); return g; }, draw(m, t, v) { m.rotation.y = t.x + t.z; m.userData.bubbles.forEach((b, k) => { const u = (v.time * 0.6 + k / 3 + t.x) % 1; b.scale.set(0.3 * u, 0.24 * u, 0.3 * u); }); } },
   compost: { make: () => model((g) => { for (const [x, y, z, r] of [[0, 0.7, 0, 1.9], [1.1, 0.4, 0.5, 1.1], [-1, 0.45, -0.4, 1.2], [0.2, 1.5, 0.1, 0.9]]) part(g, ROCK, lam(0x5a3c1c), x, y, z, r, r * 0.75, r); }) },
@@ -55,9 +66,9 @@ export default {
   // Somebody's tail, blue and black, thrashing about without them.
   tail: { make: () => model((g) => { const blue = lam(0x1890ff, { emissive: 0x002850 }), black = lam(0x101018), list = []; for (let k = 0, at = g; k < 5; k++) { const j = new THREE.Group(); j.position.z = k ? -0.44 : 0.8; at.add(j); at = j; if (k < 4) part(j, BALL, k % 2 ? black : blue, 0, 0.36, 0, 0.42 - k * 0.055); else part(j, CONE, blue, 0, 0.36, -0.2, 0.2, 0.9, 0.2, -Math.PI / 2); list.push(j); } return { list }; }),
     draw(m, t, v) { m.rotation.y = t.x + t.z; m.position.y = 0.1 * Math.abs(Math.sin(v.time * 17)); m.userData.list.forEach((j, k) => { j.rotation.y = 0.6 * Math.sin(v.time * 19 - k * 1.3); }); } },
-  // Gas, rolling over and over itself.
-  cloud: { make: () => model((g) => ({ list: Array.from({ length: 7 }, (_, k) => part(g, BALL, lit([0x98c830, 0x78a820, 0xc0e058][k % 3], { transparent: true, opacity: 0.55, depthWrite: false }))) })),
-    draw(m, t, v) { m.userData.list.forEach((b, k) => { const a = v.time * (0.7 + (k % 3) * 0.3) + k * 0.9, r = k ? 1.05 : 0; b.position.set(r * Math.sin(a), 0.75 + 0.45 * Math.sin(a * 1.7 + k), r * Math.cos(a)); b.scale.setScalar(0.85 + 0.2 * Math.sin(v.time * 3 + k * 2)); }); } },
+  // Gas, or dust, rolling over and over itself.
+  cloud: { make: () => model((g) => ({ list: Array.from({ length: 7 }, () => part(g, BALL, lit(0xffffff, { transparent: true, opacity: 0.55, depthWrite: false }))) })),
+    draw(m, t, v, n) { m.userData.list.forEach((b, k) => { const a = v.time * (0.7 + (k % 3) * 0.3) + k * 0.9, r = k ? 1.05 : 0; b.material.color.setHex((n > 0 ? [0xb0a898, 0x8c8478, 0xcac2b4] : [0x98c830, 0x78a820, 0xc0e058])[k % 3]); b.position.set(r * Math.sin(a), 0.75 + 0.45 * Math.sin(a * 1.7 + k), r * Math.cos(a)); b.scale.setScalar(0.85 + 0.2 * Math.sin(v.time * 3 + k * 2)); }); } },
   // Ice: a pale patch with a shine on it.
   ice: { make: () => layers([[patch(1.95, 0.24), 0xf4fcff], [patch(1.72, 0.24), 0x9cdcf8], ...[[-0.5, -0.3, 1.3], [-0.15, 0.1, 1.7], [0.75, 0.35, 0.8]].map(([x, z, l]) => [DISC, 0xffffff, x, z, 0.8, l / 2, 0.08])]), draw(m, t) { m.rotation.y = t.x * 2 + t.z; } },
 };

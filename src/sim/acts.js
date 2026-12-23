@@ -16,6 +16,12 @@ export const onRoad = (w) => !w.out && !w.finished && grounded(w);
 export const leader = (live) => live.reduce((a, b) => (!a || b.prog > a.prog ? b : a), null);
 export const last = (live) => live.reduce((a, b) => (!a || b.prog < a.prog ? b : a), null);
 export const near = (w, x, z, r) => (w.x - x) ** 2 + (w.z - z) ** 2 < r * r;
+// Which way is on: 1, up the road, or -1 while Reverse is on.
+export const onward = (race) => (race.weather.type === 'reverse' ? -1 : 1);
+// Where a worm is on the road (track.js, locate), but pointing whichever way is on.
+export function whereabouts(race, w) { const l = locate(race.track, w.x, w.z, w.hint); return onward(race) < 0 ? { ...l, tx: -l.tx, tz: -l.tz } : l; }
+// Whether nobody would know it was there.
+export const hidden = (w) => w.boxed > 0 || w.mut[GENE.unseen] > 0;
 
 // A worm in a bubble is spared the next bad thing, and the bubble bursts; so is one in a hat, and the hat's knocked off.
 // Returns whether that happened. (It's spared for a moment after, too: whatever it was is usually still touching the worm.)
@@ -50,6 +56,9 @@ const DOCKED = 14; // seconds it takes a tail to grow back
 // Says that one of a worm's mutations has just done what it does: the noise and the picture that go with it are in
 // sound/genes.js and looks/genes/.
 export function did(race, w, key) { race.events.push({ type: 'deed', idx: w.idx, gene: GENE[key] }); }
+// Says that something an item has left going has just done something: the noise and the picture that go with it are in
+// sound/items.js and looks/items.js, by the name of it. w: the worm it was done to, or by; at: where, if it wasn't to a worm.
+export function gadget(race, what, w, at) { race.events.push({ type: 'gadget', what, ...(w ? { idx: w.idx } : {}), ...(at ? { x: Math.round(at.x * 100) / 100, z: Math.round(at.z * 100) / 100 } : {}) }); }
 // Who lightning that's hit a worm really hits. (Or hail, or anything else that would bounce.) Mirror scales send it on
 // to whoever's nearest; there may be nobody.
 export function struck(race, w) {
@@ -115,12 +124,13 @@ export function chainGang(race, w) {
 //   from   how high it is to begin with, if it's being dropped
 //   dazed  how long it's stunned for when it lands
 //   light  true if low gravity takes it twice as far and three times as high
-//   float  true if it hangs from a balloon: straight up, along, and down all at once when the balloon pops
+//   level  true if it goes straight up, along, and down all at once at the end
+//   float  true if it does that hanging from a balloon, till the balloon pops
 // (Wings make short work of being in the air, unless it's on a balloon.)
-export function fly(race, w, by, { secs, high = 0, lat = 0, side, from = 0, dazed = 0, light = false, float = false }) {
+export function fly(race, w, by, { secs, high = 0, lat = 0, side, from = 0, dazed = 0, light = false, float = false, level = float }) {
   const here = locate(race.track, w.x, w.z, w.hint), low = light && race.weather.type === 'lowgrav';
-  w.flight = { t: 0, secs: secs * (low ? 1.8 : 1), high: high * (low ? 3 : 1), by: by * (low ? 2 : 1), s: here.s, lat: here.lat, to: side === undefined ? here.lat * lat : side, from, dazed, float };
-  Object.assign(w, { lift: 0.01 + from, spasm: null, queued: null, tow: null, hosed: null, balloon: float ? 1 : 0 });
+  w.flight = { t: 0, secs: secs * (low ? 1.8 : 1), high: high * (low ? 3 : 1), by: by * (low ? 2 : 1), s: here.s, lat: here.lat, to: side === undefined ? here.lat * lat : side, from, dazed, float, level };
+  Object.assign(w, { lift: 0.01 + from, spasm: null, queued: null, tow: null, soaked: 0, balloon: float ? 1 : 0 });
 }
 export function stepFlights(race, dt) {
   for (const w of race.worms) {
@@ -128,8 +138,9 @@ export function stepFlights(race, dt) {
     if (!f) { w.balloon = 0; continue; }
     const was = f.t / f.secs;
     f.t += dt * (f.float ? 1 : airOf(w.mut));
-    const u = Math.min(1, f.t / f.secs), p = pointAt(race.track, f.s + f.by * u, f.lat + (f.to - f.lat) * u);
-    w.x = p.x; w.z = p.z; w.lift = u < 1 ? 0.01 + f.from * (1 - u * u) + f.high * (f.float ? Math.min(1, u * 5, (1 - u) * 14) : Math.sin(Math.PI * u)) : 0;
+    const u = Math.min(1, f.t / f.secs), L = race.track.length, s = (((f.s + f.by * u) % L) + L) % L, p = pointAt(race.track, s, f.lat + (f.to - f.lat) * u);
+    if (!f.settled) { shifted(race, w, along(race.track, w.s, s)); w.s = s; } // (its place in the race keeps up with it)
+    w.x = p.x; w.z = p.z; w.lift = u < 1 ? 0.01 + f.from * (1 - u * u) + f.high * (f.level ? Math.min(1, u * 5, (1 - u) * 14) : Math.sin(Math.PI * u)) : 0;
     if (f.float && u > 0.93 && was <= 0.93) { w.balloon = 0; race.events.push({ type: 'pop', idx: w.idx }); }
     if (f.dazed) w.stun = Math.max(w.stun, 0.3);
     if (u >= 1) { w.flight = null; if (f.dazed) w.stun = f.dazed; }
@@ -142,12 +153,15 @@ export function fling(race, w, by) {
   race.events.push({ type: 'twirl', idx: w.idx });
 }
 
+// Keeps how far a worm's got right when it's been moved along the road other than by going there: ds metres further round the lap.
+export function shifted(race, w, ds) { w.s += ds; if (onward(race) < 0) { w.prog -= ds; w.undone -= ds; } else w.prog += ds; }
+
 // Has a worm taken along by something: it's at a place along the road (s, metres round the lap) and across it, that high,
 // and its progress is kept right however far it goes. Whatever's taking it says where it is every step, and puts it down
 // again by setting its lift to nothing.
 export function ride(race, w, s, lat, high = 0.01) {
   const tr = race.track, p = pointAt(tr, s, lat), at = ((s % tr.length) + tr.length) % tr.length;
-  w.prog += along(tr, w.s, at);
+  shifted(race, w, along(tr, w.s, at));
   Object.assign(w, { x: p.x, z: p.z, s: at, hint: -1, lift: Math.max(0.01, high), hold: 0.1, spasm: null, queued: null, flight: null });
 }
 
@@ -188,11 +202,11 @@ export function carried(from, to, u) {
 export function drop(race, w, why) {
   if (w.fall > 0 || w.out) return false;
   // (One with a propeller goes straight up again, on a bit, and down in the middle of the road.)
-  if (why === 'fall' && w.mut[GENE.prop]) { did(race, w, 'prop'); w.slide = null; fly(race, w, 5, { secs: 1.2, high: 5 }); return false; }
+  if (why === 'fall' && w.mut[GENE.prop]) { did(race, w, 'prop'); w.slide = null; fly(race, w, 5 * onward(race), { secs: 1.2, high: 5 }); return false; }
   w.dead = why === 'die'; w.bit = why === 'bitten';
   w.pit = !w.dead && !w.bit && !!race.track.def.open; // (only a road with no walls has anything to fall into)
   w.fall = w.dead ? DEAD_TIME : w.bit ? BITE_TIME : w.pit ? FALL_TIME : OUT_TIME;
-  Object.assign(w, { spasm: null, queued: null, stun: 0, tow: null, hosed: null, slide: null }); // (whatever was moving it about lets go)
+  Object.assign(w, { spasm: null, queued: null, stun: 0, tow: null, soaked: 0, slide: null }); // (whatever was moving it about lets go)
   race.events.push({ type: why, idx: w.idx });
   return true;
 }

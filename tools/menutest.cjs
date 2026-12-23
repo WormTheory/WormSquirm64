@@ -14,10 +14,10 @@ const { chromium } = require('playwright');
   const key = async (k, wait = 160) => { await page.keyboard.press(k); await page.waitForTimeout(wait); };
   const check = (what, ok) => { console.log((ok ? 'ok    ' : 'FAIL  ') + what); if (!ok) fails.push(what); };
   const screen = () => ws(() => window.__ws.menus.screen);
-  // Runs whatever race is on to its end, all at once, and waits for the score screen.
+  // Runs whatever race is on to its end, all at once, and waits for the score screen. (With no items: a bird somebody whistled for could eat the player, and that ends a cup early.)
   const finish = async () => {
     await page.waitForFunction(() => window.__ws.phase === 'race', null, { timeout: 10000 });
-    await ws(() => { const r = window.__ws.race, A = ['SQUIRM', 'WIGGLE', 'FLOP']; r.weather.on = false; r.weather.next = Infinity; for (let n = 0; r.state !== 'done' && n < 90000; n++) { if (n % 12 === 0) r.worms.forEach((w) => { if (w.human) r.press(w.idx, A[(n / 12) % 3]); }); r.step(1 / 60); } });
+    await ws(() => { const r = window.__ws.race, A = ['SQUIRM', 'WIGGLE', 'FLOP']; r.weather.on = false; r.weather.next = Infinity; r.boxes.forEach((b) => { b.t = 1e9; }); for (let n = 0; r.state !== 'done' && n < 90000; n++) { if (n % 12 === 0) r.worms.forEach((w) => { if (w.human) r.press(w.idx, A[(n / 12) % 3]); }); r.step(1 / 60); } });
     await page.waitForSelector('.panel table', { timeout: 10000 }); await page.waitForTimeout(300);
   };
   await page.goto(url); await page.waitForTimeout(800);

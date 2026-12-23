@@ -6,7 +6,8 @@ import { charOf } from '../characters.js';
 import { NestView } from '../looks/nest.js';
 import { EVENT_LOOKS } from '../looks/events/index.js';
 import GENE_LOOKS from '../looks/genes/index.js';
-import { ITEM_SOUNDS } from '../sound/items.js';
+import { ITEM_SHOWS } from '../looks/items.js';
+import { ITEM_CUES, ITEM_SOUNDS } from '../sound/items.js';
 import { DEED_SOUNDS, LUNGE_SOUNDS } from '../sound/genes.js';
 import { songSpeed, songShift } from '../sound/music.js';
 import * as sfx from '../sound/audio.js';
@@ -38,6 +39,13 @@ const REACTIONS = {
   finish(e, me) { if (me) sfx.finishJingle(); },
   // Every item goes off with a sound of its own.
   item(e, me) { const it = ITEMS[e.item]; if (it && ITEM_SOUNDS[it.key]) ITEM_SOUNDS[it.key](sfx.tone, sfx.burst, me ? 1 : 0.3); if (me) sfx.itemJingle(); },
+  // Something an item left going has just done something: to the worm, or by it, or somewhere on the road.
+  gadget(e, me, w) {
+    const { x, z } = e.x === undefined ? w || {} : e, look = Object.hasOwn(ITEM_SHOWS, e.what) ? ITEM_SHOWS[e.what] : {};
+    if (Object.hasOwn(ITEM_CUES, e.what)) make(ITEM_CUES[e.what], me || !w ? 1 : 0.35);
+    if (look.show && x !== undefined) look.show(game.stage.fx, x, z, w ? w.lift || 0 : 0);
+    if (look.up && x !== undefined) lookUp({ x, y: look.up, z });
+  },
   event(e) { const look = EVENT_LOOKS[e.kind]; if (look) sfx.sting(look.sting); if (look && look.glance) lookUp(); },
   // Something that only the event itself knows about: its look says what goes with it (looks/events).
   cue(e, me, w) {

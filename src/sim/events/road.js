@@ -1,6 +1,6 @@
 // Random events: the road itself, and what's done to it. (index.js says what each part of an entry is for.)
 import { locate, pointAt } from '../track.js';
-import { popped, slipped, cutWorm, canCut, fling, fly, ride, blast, cue, onRoad, near, leader, last, racing, leave, along } from '../acts.js';
+import { popped, slipped, cutWorm, canCut, fly, ride, blast, cue, onRoad, near, leader, last, racing, leave, along } from '../acts.js';
 
 const SNOW = { speed: 12.5, from: 1.1, most: 3.4, roll: 9 }; // the snowball: how fast, how big across it starts and can get, how many seconds it rolls for
 export const TRAIN = { wait: 3, speed: 24, from: 72, long: 40 };  // seconds till it reaches the road, how fast it goes, how far off it starts and how long it is
@@ -84,7 +84,7 @@ export default [
       for (const w of all) {
         const by = 2 * w.undone - off;
         w.prog -= off; w.undone = 0;
-        if (!w.nested) { w.fall = 0; w.dead = w.bit = w.pit = false; fling(race, w, by - Math.round(by / L) * L); }
+        if (!w.nested) { w.fall = 0; w.dead = w.bit = w.pit = false; fly(race, w, by - Math.round(by / L) * L, { secs: 1.6, high: 6.5, dazed: 0.5 }); w.flight.settled = true; race.events.push({ type: 'twirl', idx: w.idx }); }
         w.s = (((w.s + by) % L) + L) % L;
       }
     } },

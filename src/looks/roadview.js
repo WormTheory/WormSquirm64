@@ -1,4 +1,4 @@
-// Everything in a race that isn't the scenery or a worm: item boxes, the things on the road (things.js has what each
+// Everything in a race that isn't the scenery or a worm: item boxes, the things on the road (things/ has what each
 // looks like), the random event (events/), and what goes with worms rather than with any one of those: chains, blood,
 // and the hands that fetch them back. It only shows what the race says is there.
 import * as THREE from '../../vendor/three.module.min.js';
@@ -10,8 +10,9 @@ import { THING } from '../sim/things/index.js';
 import { CHAIN } from '../sim/events/pairs.js';
 import { seesInDark } from '../sim/genes/index.js';
 import { lam, lit, BOX, DISC } from './build.js';
+import { makeItemBox } from './itembox.js';
 import { makeHand } from './beasts.js';
-import THING_LOOKS from './things.js';
+import THING_LOOKS from './things/index.js';
 import { lookOf } from './events/index.js';
 
 const SKY_BOX = 26; // how tall a box of rain or snow is
@@ -32,15 +33,7 @@ export class RoadView {
     this.pools = {}; this.used = {}; this.onces = new Set(); this.event = 'none'; this.eyes = []; this.specials = {};
     this.wasBit = []; this.bits = []; this.spills = []; // blood: whose bite has been seen, what's flying, and the pools on the road
     this.hands = []; // one hand for each worm, made the first time it's needed
-    // Item boxes: a spinning cube with a question mark on it.
-    const tex = canvasTex(16, 16, (c) => {
-      const g = c.createLinearGradient(0, 0, 16, 16);
-      ['#f03030', '#f8e030', '#40c840', '#30a0f0', '#b050e0'].forEach((col, i) => g.addColorStop(i / 4, col));
-      c.fillStyle = g; c.fillRect(0, 0, 16, 16);
-      c.fillStyle = '#fff'; c.font = '900 14px "Arial Black",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 8, 9);
-    });
-    const boxMat = new THREE.MeshLambertMaterial({ map: tex, transparent: true, opacity: 0.9 });
-    this.boxes = race.boxes.map((b) => { const m = new THREE.Mesh(BOX, boxMat); m.scale.setScalar(1.2); m.position.set(b.x, 1, b.z); scene.add(m); return m; });
+    this.boxes = race.boxes.map((b) => { const m = makeItemBox(); m.scale.setScalar(1.2); m.position.set(b.x, 1, b.z); scene.add(m); return m; });
     this.sky = {
       rain: falling(scene, 420, (l) => new THREE.LineSegments(points(l.flatMap(([x, y, z]) => [[x, y, z], [x + 0.15, y - 1.3, z]])), new THREE.LineBasicMaterial({ color: 0xc8dcff, transparent: true, opacity: 0.6, fog: false }))),
       money: falling(scene, 90, (l) => new THREE.LineSegments(points(l.flatMap(([x, y, z], i) => [[x, y, z], [x + 0.55 * Math.cos(i), y + 0.12, z + 0.55 * Math.sin(i)]])), new THREE.LineBasicMaterial({ color: 0x70d070, fog: false }))),
@@ -156,17 +149,19 @@ export class RoadView {
     for (const p of this.spills) if (p.scale.x < p.userData.r) p.scale.setScalar(Math.min(p.userData.r, p.scale.x + dt * 1.3));
   }
 
-  // Every chain: a sagging row of links from one worm's neck to the other's.
+  // Every chain, from one worm's neck to the other's.
   drawChains(race) {
     for (const a of race.worms) for (const bi of a.chains) {
-      const b = race.worms[bi], N = 9;
-      if (!b || b.idx < a.idx || a.out || b.out) continue;
-      const d = Math.hypot(b.x - a.x, b.z - a.z), sag = Math.max(0, 1 - d / CHAIN.len) * 0.35, ya = 0.5 + (a.lift || 0), yb = 0.5 + (b.lift || 0);
-      for (let i = 0; i < N; i++) {
-        const u = (i + 0.5) / N, m = this.get('link', () => { const l = new THREE.Mesh(BOX, lam(0x8a8e98)); l.scale.set(0.16, 0.16, 0.42); return l; });
-        m.position.set(a.x + (b.x - a.x) * u, Math.max(0.1, ya + (yb - ya) * u - sag * Math.sin(Math.PI * u)), a.z + (b.z - a.z) * u);
-        m.rotation.set(0, Math.atan2(b.x - a.x, b.z - a.z), i % 2 ? Math.PI / 2 : 0);
-      }
+      const b = race.worms[bi];
+      if (b && b.idx > a.idx && !a.out && !b.out) this.chain(a.x, 0.5 + (a.lift || 0), a.z, b.x, 0.5 + (b.lift || 0), b.z, Math.max(0, 1 - Math.hypot(b.x - a.x, b.z - a.z) / CHAIN.len) * 0.35);
+    }
+  }
+  // A row of links from one place to another, sagging that much in the middle.
+  chain(ax, ay, az, bx, by, bz, sag = 0, n = 9) {
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.5) / n, m = this.get('link', () => { const l = new THREE.Mesh(BOX, lam(0x8a8e98)); l.scale.set(0.16, 0.16, 0.42); return l; });
+      m.position.set(ax + (bx - ax) * u, Math.max(0.1, ay + (by - ay) * u - sag * Math.sin(Math.PI * u)), az + (bz - az) * u);
+      m.rotation.set(0, Math.atan2(bx - ax, bz - az), i % 2 ? Math.PI / 2 : 0);
     }
   }
 
