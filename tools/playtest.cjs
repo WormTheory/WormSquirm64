@@ -56,9 +56,11 @@ const { chromium } = require('playwright');
     }));
     if (name === 'desk') {
       await key('Escape'); await shot('pause'); await key('Enter');
-      // Run the rest of the race at once to reach the results, then on through the cup.
+      // Run the rest of the race at once to reach the results, then on through the cup. (With no more items: a whistle could
+      // have a bird take the player's worm, and that would be the end of the cup.)
       const finish = () => ws(() => {
         const r = window.__ws.race, me = window.__ws.G.players[0].me, A = ['SQUIRM', 'WIGGLE', 'FLOP'];
+        for (const b of r.boxes) b.t = 1e9;
         for (let n = 0; r.state !== 'done' && n < 60000; n++) { if (n % 12 === 0) r.press(me, A[(n / 12) % 3]); r.step(1 / 60); }
       });
       await finish(); await page.waitForTimeout(2300); await shot('results');

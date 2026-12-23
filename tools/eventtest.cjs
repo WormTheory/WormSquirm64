@@ -42,6 +42,17 @@ const { chromium } = require('playwright');
     if (got) bad.push(kind + ' ' + got);
   }
   check(`${KINDS.length} of the ${all.length} events begin, end and clear up after themselves`, bad.length === 0, bad.join('; '));
+  // News of what an event did can come once it's over, or with another one on: a guest hears of it all at once.
+  const late = await ws((kinds) => {
+    const { react, lists, event, turn, G } = window.__ws, bad = [];
+    for (const on of ['', 'slots']) {
+      if (on) { event(on, 0); turn(1); }
+      for (const kind of kinds) for (const what of lists.cues[kind]) try { react({ type: 'cue', kind, what, idx: G.players[0].me }); } catch (e) { bad.push(`${kind} ${what}: ${e.message}`); }
+    }
+    turn(12);
+    return bad;
+  }, KINDS);
+  check('and late news of them does no harm', late.length === 0, late.join('; '));
   if (k === of) {
     // What the older ones are supposed to leave behind.
     const state = await ws(() => {

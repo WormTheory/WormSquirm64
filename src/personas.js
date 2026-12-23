@@ -70,6 +70,7 @@ export function personaOf(w) {
 function aside(w) {
   if (w.gone) return "I'm dead, by the way. A bird ate me. Boo.";
   if (w.cuts) return 'And I did it with ' + (w.cuts === 1 ? 'half' : 'a fraction of') + ' a body.';
+  if (w.wed >= 0) return "And thank you to my spouse. We met during the race.";
   if (w.chained) return "And thank you to whoever's on the other end of this chain. I had no say in it.";
   if (w.money) return 'I also have $' + w.money.toFixed(2) + ', which is nice.';
   if (w.scarlet) return 'Please stop looking at the letter.';

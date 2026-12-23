@@ -6,6 +6,7 @@ import { GENES } from '../sim/genes/index.js';
 import { give, ITEM, ITEMS } from '../sim/items/index.js';
 import { TOLD } from '../sim/states.js';
 import { THINGS } from '../sim/things/index.js';
+import { EVENT_LOOKS } from '../looks/events/index.js';
 import { LOBBY } from '../net/room.js';
 import { settings } from '../ui/settings.js';
 import { game } from './game.js';
@@ -14,11 +15,11 @@ import { startSession, online } from './session.js';
 import { react } from './react.js';
 
 window.__ws = {
-  game, menus, inputs, online, settings, speedOf, lobby: LOBBY,
+  game, menus, inputs, online, settings, speedOf, react, lobby: LOBBY,
   get race() { return game.stage.race; }, get G() { return game.stage; }, get phase() { return game.phase; }, get net() { return game.net; }, get nest() { return game.nest; },
   get ceremony() { return game.ceremony; }, get session() { return game.session; }, get memory() { return renderer.info.memory; },
   // The keys of everything there is, in the order the code has them.
-  lists: { events: EVENTS.map((e) => e.key), items: ITEMS, genes: GENES, states: TOLD, things: THINGS },
+  lists: { events: EVENTS.map((e) => e.key), items: ITEMS, genes: GENES, states: TOLD, things: THINGS, cues: Object.fromEntries(Object.entries(EVENT_LOOKS).map(([k, look]) => [k, Object.keys(look.cues || {})])) },
   // give(worm, item) hands a worm an item, by its number or its key.
   give: (i, item) => give(game.stage.race, game.stage.race.worms[i], typeof item === 'string' ? ITEM[item] : item),
   // event(kind, worm) starts a random event now, and says which worm it's after. Returns the event that's on.

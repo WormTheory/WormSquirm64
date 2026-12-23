@@ -58,8 +58,9 @@ function stepRace(dt, now) {
     stage.reports.push(...race.events);
     if (now - lastSnap >= 50) { lastSnap = now; net.room.sendSnap(snapshot(race, stage.reports)); stage.reports = []; }
   }
-  for (const e of race.events) if (e.type === 'done') over(stage); else react(e);
-  race.events.length = 0;
+  // (Each is off the list before anything's made of it: if that ever goes wrong, the race goes on without it, and doesn't
+  // stick at it for good.)
+  while (race.events.length) { const e = race.events.shift(); if (e.type === 'done') over(stage); else react(e); }
   if (race.state === 'countdown') {
     const n = Math.ceil(-race.clock);
     if (n <= 3 && n < stage.beeped) { stage.beeped = n; sfx.beep(false); }
@@ -125,12 +126,13 @@ function frame(now, hidden) {
   if (!hidden) requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now; game.clock += dt;
-  inputs.frame();
-  if (menus.active) menus.tick();
-  if (game.phase === 'menu') demoRace(dt);
-  if (game.phase === 'race' || game.phase === 'after') stepRace(dt, now); // (the race carries on behind the results)
-  if (!hidden) draw(dt, now);
-  inputs.endFrame();
+  try {
+    inputs.frame();
+    if (menus.active) menus.tick();
+    if (game.phase === 'menu') demoRace(dt);
+    if (game.phase === 'race' || game.phase === 'after') stepRace(dt, now); // (the race carries on behind the results)
+    if (!hidden) draw(dt, now);
+  } finally { inputs.endFrame(); } // (whatever happened, a press is only ever acted on once)
 }
 
 // Browsers give a hidden tab no animation frames and slow its timers, which would freeze a host's

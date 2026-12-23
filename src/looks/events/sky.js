@@ -88,6 +88,7 @@ export default {
     }
   } },
   meteor: { tint: 0xc05028, deep: 0.4, sting: [165, 156, 147, 139, 131], cues: { crash: { noise: boom, show(v) {
+    if (v.race.weather.type !== 'meteor') return; // (news of it can come late, once it's over)
     const [x, z] = v.race.weather.data;
     v.spray(x, 0.5, z, [0x4a3a34, 0x6a5040, 0xff8020, 0x302420], { n: 46, speed: 13, up: 12, size: [0.55, 0.45, 0.5], wide: 1.5 }); v.spill(x, z, 0x1c1614, 4.4);
   } } }, draw(v, ev) {
