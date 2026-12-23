@@ -68,6 +68,7 @@ export class Inputs {
   // Call once at the start of each frame: reads the gamepads.
   frame() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    this.padAxes = {}; // (one that's been unplugged isn't still holding its stick over)
     for (const p of pads) {
       if (!p || p.index > 3) continue;
       const dev = 'pad' + p.index, ev = this.of(dev), prev = this.padPrev[dev] || (this.padPrev[dev] = {});

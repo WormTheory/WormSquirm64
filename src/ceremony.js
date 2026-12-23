@@ -3,6 +3,7 @@
 // personality and a voice of its own, and they're the same every time.
 import * as THREE from '../vendor/three.module.min.js';
 import { pointAt } from './sim/track.js';
+import { clearEvent } from './sim/events.js';
 import { CHARS, charOf, hex } from './characters.js';
 import { FRACTION } from './hud.js';
 import * as sfx from './audio.js';
@@ -76,7 +77,7 @@ function aside(w) {
   if (w.gone) return "I'm dead, by the way. A bird ate me. Boo.";
   if (w.cuts) return 'And I did it with ' + (w.cuts === 1 ? 'half' : 'a fraction of') + ' a body.';
   if (w.chained) return "And thank you to whoever's on the other end of this chain. I had no say in it.";
-  if (w.money) return 'I also have $' + w.money + '.00, which is nice.';
+  if (w.money) return 'I also have $' + w.money.toFixed(2) + ', which is nice.';
   if (w.scarlet) return 'Please stop looking at the letter.';
   if (w.mut && w.mut.some((n) => n)) return "I'd also like to thank my new genes. All of them.";
   if (w.patch) return 'It only hurts when I squirm.';
@@ -100,10 +101,8 @@ export class Ceremony {
     const tr = race.track, c = pointAt(tr, 9, 0);
     this.fx = c.tx; this.fz = c.tz; this.nx = c.tz; this.nz = -c.tx; this.cx = c.x; this.cz = c.z;
     // Everything else is cleared off: nobody else on the road, no weather, no chains.
-    race.weather.type = 'none'; race.weather.next = Infinity; race.weather.on = false;
-    for (const k of ['bird', 'stomp', 'twister', 'monkey', 'chain', 'xin', 'clone']) race.weather[k] = null;
-    race.weather.visit = -1;
-    race.items.ents = [];
+    clearEvent(race.weather); race.weather.next = Infinity; race.weather.on = false;
+    race.items.ents = []; race.holes = []; race.babies = [];
     for (const w of race.worms) { w.out = true; w.chains = []; }
     // The podium: gold in the middle, silver to one side, bronze to the other, each its own height.
     this.spots = top.map((e, k) => {

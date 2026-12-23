@@ -18,11 +18,15 @@ export const CSS = `
 #ws .big-code{font-size:clamp(26px,8vmin,70px);letter-spacing:.12em;color:#fff}
 `;
 
+// Anything another browser sent is shown as plain text, whatever it says.
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+
 export class Online {
-  // hooks: { start(room, msg), ended(), phase(), snap(msg), input(peer, p), peerLeft(peer) }
+  // hooks: { start(room, msg), ended(), phase(), snap(msg), input(peer, p), peerLeft(peer), dress(racers), starting() }
   constructor(menus, inputs, tracks, hooks) {
     this.menus = menus; this.inputs = inputs; this.tracks = tracks; this.hooks = hooks;
     this.room = null; this.games = null; this.humans = []; this.cur = [];
+    this.tries = 0; // counts attempts to host or join: one that's been given up on, or overtaken, is dropped when it comes through
   }
 
   // Called once the local players are settled. humans: [{dev, devs}]
@@ -35,7 +39,7 @@ export class Online {
   browse(note) {
     if (!this.games) this.games = new OpenGames(openTransport);
     const m = this.menus;
-    m.put('online', `<div class="head">ONLINE</div>${note ? `<div class="help" style="color:#ffe24a">${note}</div>` : ''}
+    m.put('online', `<div class="head">ONLINE</div>${note ? `<div class="help" style="color:#ffe24a">${esc(note)}</div>` : ''}
       <div class="row"><button class="btn" type="button" data-a="host">HOST A GAME</button>
       <input class="code" id="ws-code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
       <button class="btn" type="button" data-a="join">JOIN</button></div>
@@ -55,7 +59,7 @@ export class Online {
       if (key === shown) return;
       shown = key;
       m.panel.querySelector('#ws-games').innerHTML = games.length ? games.map((g) =>
-        `<button class="btn" type="button" data-a="game" data-v="${g.code}"><span>${g.code}</span><span>${(this.tracks[g.track] || this.tracks[0]).name}</span>
+        `<button class="btn" type="button" data-a="game" data-v="${esc(g.code)}"><span>${esc(g.code)}</span><span>${(this.tracks[g.track] || this.tracks[0]).name}</span>
         <span>${g.racing ? 'racing' : 'in lobby'} · ${g.n}/${MAX_RACERS}</span></button>`).join('')
         : `<div class="help">${this.games.failed ? "Couldn't reach the list of games. You can still join by code." : 'None yet. Host one, or wait: this list fills in by itself.'}</div>`;
       const at = m.btns[m.focus];
@@ -100,20 +104,23 @@ export class Online {
   host() {
     const code = roomCode();
     this.wait('OPENING ROOM');
+    const n = ++this.tries;
     openTransport(code).then((tr) => {
+      if (n !== this.tries) return tr.close(); // cancelled meanwhile
       this.cur = this.humans.map((_, i) => i);
       this.room = new Room(tr, 'host', code, this.humans.length, this.callbacks());
       this.advert(); this.show();
-    }).catch(() => this.browse("Couldn't go online. Check your connection and try again."));
+    }).catch(() => { if (n === this.tries) this.browse("Couldn't go online. Check your connection and try again."); });
   }
 
   join(code) {
-    this.wait('JOINING ' + code);
+    this.wait('JOINING ' + esc(code));
+    const n = ++this.tries;
     openTransport(code).then((tr) => {
-      if (this.menus.screen !== 'online-wait') return tr.close(); // cancelled meanwhile
+      if (n !== this.tries) return tr.close(); // cancelled meanwhile
       this.cur = this.humans.map((_, i) => i);
       this.room = new Room(tr, 'guest', code, this.humans.length, this.callbacks());
-    }).catch(() => this.browse("Couldn't go online. Check your connection and try again."));
+    }).catch(() => { if (n === this.tries) this.browse("Couldn't go online. Check your connection and try again."); });
   }
 
   advert() {
@@ -139,7 +146,7 @@ export class Online {
       mine.forEach((s) => { if (s.char < 0 && this.cur[s.local] === i) tags += `<span class="tag" style="background:${PCOL[s.local]}">${this.humans.length > 1 ? 'P' + (s.local + 1) : 'YOU'}</span>`; });
       return wormCard(i, m.portraits[i], tags, !!owner);
     };
-    m.put('room-select', `<div class="head">SELECT WORM</div><div class="help">ROOM ${st.code} · ${st.seats.length}/${MAX_RACERS} here</div>
+    m.put('room-select', `<div class="head">SELECT WORM</div><div class="help">ROOM ${esc(st.code)} · ${st.seats.length}/${MAX_RACERS} here</div>
       <div class="grid">${PICKABLE.map(card).join('')}</div>`,
     {
       pick: (v) => {
@@ -166,7 +173,7 @@ export class Online {
       return `<div class="seat" style="border-color:${mine ? PCOL[s.local] : '#000'}">${c ? `<img class="pic" src="${m.portraits[s.char]}" alt=""><span>${c.name}</span>`
         : `<i class="dot" style="background:#555"></i><span>choosing…</span>`}<small>${this.who(s)}</small></div>`;
     };
-    m.put('room', `<div class="help">ROOM CODE${st.priv ? ' (private: not in the list)' : ''}</div><div class="big-code t">${st.code}</div>
+    m.put('room', `<div class="help">ROOM CODE${st.priv ? ' (private: not in the list)' : ''}</div><div class="big-code t">${esc(st.code)}</div>
       <div class="seats">${st.seats.map(seat).join('')}</div>
       <div class="help">${racing ? 'A race is under way. You\'re in the next one.' : st.cpu ? 'Computer worms take the other places.' : 'No computer worms.'}
       ${host ? '' : `<br>Track: ${this.tracks[st.track].name}. ${racing ? '' : 'Waiting for the host to start.'}`}</div>
@@ -180,7 +187,7 @@ export class Online {
       track: () => r.set('track', (st.track + 1) % this.tracks.length),
       cpu: () => r.set('cpu', !st.cpu),
       priv: () => r.set('priv', !st.priv),
-      go: () => r.start(this.hooks.dress),
+      go: () => r.start(this.hooks.dress, this.hooks.starting()),
       worm: () => r.mine().forEach((s) => r.pick(s.local, -1)),
       leave: () => this.leave(),
     }, m.screen === 'room' ? m.focus : 0);
@@ -189,6 +196,7 @@ export class Online {
 
   // Out of the room, back to the host-or-join screen.
   leave() {
+    this.tries++;
     if (this.room) { this.room.close(); this.room = null; }
     if (this.games) this.games.advertise(null);
     this.hooks.ended();
@@ -197,6 +205,7 @@ export class Online {
 
   // Out of online play altogether.
   quit() {
+    this.tries++;
     if (this.room) { this.room.close(); this.room = null; }
     if (this.games) { this.games.close(); this.games = null; }
     this.hooks.ended();

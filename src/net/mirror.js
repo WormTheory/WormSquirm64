@@ -12,6 +12,8 @@ import { EVENT_KINDS, CHAIN, VISITS } from '../sim/events.js';
 const DELAY = 0.1, PER = 17; // seconds shown behind the host; numbers per worm in a snapshot
 const STATES = ['countdown', 'racing', 'done'];
 const FLAGS = ['stun', 'boost', 'star', 'shrunk', 'flat']; // (sent as on or off: a guest only needs to show them)
+// Which of an event's numbers can be slid from one snapshot to the next: p a place, a an angle, a dot neither.
+const SLIDES = { mower: 'ppa', sprinkler: '..a', chicken: 'ppa', snail: 'pp', pace: 'ppa' };
 const r2 = (v) => Math.round(v * 100) / 100;
 
 // Host side: a race as a snapshot message.
@@ -50,18 +52,20 @@ export function snapshot(race) {
   const m = race.worms.some((o) => o.mut.some((n) => n)) ? race.worms.map((o) => o.mut.join('')) : undefined;
   // ho: holes in the road (x, z, radius each). bb: babies (x, z, whose).
   const ho = (race.holes || []).flatMap((h) => [r2(h.x), r2(h.z), r2(h.r)]), bb = (race.babies || []).flatMap((b) => [r2(b.x), r2(b.z), b.owner]);
-  return { t: 's', c: Math.round(race.clock * 1000) / 1000, st: STATES.indexOf(race.state), w, x, ch, m, ck: race.chicks, ho: ho.length ? ho : undefined, bb: bb.length ? bb : undefined, b: race.items.boxes.map((b) => (b.t > 0 ? 0 : 1)).join(''), e, ev };
+  // fu: worms that are part of another, in pairs: which, and which it's in. en: how long the event lasts, and the name it goes by if that isn't its own.
+  const fu = race.worms.flatMap((o) => (o.fusedTo >= 0 ? [o.idx, o.fusedTo] : [])), en = wx.type === 'none' ? undefined : [r2(wx.len || 0), wx.title ? EVENT_KINDS.indexOf(wx.title) : -1];
+  return { t: 's', fu: fu.length ? fu : undefined, en, c: Math.round(race.clock * 1000) / 1000, st: STATES.indexOf(race.state), w, x, ch, m, ck: race.chicks, ho: ho.length ? ho : undefined, bb: bb.length ? bb : undefined, b: race.items.boxes.map((b) => (b.t > 0 ? 0 : 1)).join(''), e, ev };
 }
 
 export class MirrorRace {
-  constructor({ trackDef, racers }) {
+  constructor({ trackDef, racers, chicks = 3 }) {
     this.track = buildTrack(trackDef);
     this.laps = trackDef.laps;
-    this.clock = -5; this.state = 'countdown'; this.events = []; this.chicks = 3;
+    this.clock = -5; this.state = 'countdown'; this.events = []; this.chicks = chicks;
     this.worms = racers.map((r, i) => {
       const p = gridSlot(this.track, i), w = makeWorm(i, r.char, !!r.human, p.x, p.z);
       w.aim = w.look = Math.atan2(p.tx, p.tz);
-      w.out = !!r.out; w.cuts = r.cuts || (r.half ? 1 : 0); w.half = w.cuts > 0; w.pid = r.pid || ''; w.second = !!w.pid; w.evil = w.pid[0] === 'e'; w.mut = allGenes(r.mut); w.glam = !!r.glam; w.fusedTo = r.fusedTo >= 0 ? r.fusedTo : -1; w.money = r.money || 0; w.scarlet = !!r.scarlet; w.patch = +r.plaster || 0; w.chains = (r.chains || []).slice();
+      w.out = !!r.out; w.cuts = r.cuts || (r.half ? 1 : 0); w.half = w.cuts > 0; w.pid = r.pid || ''; w.second = !!w.pid; w.evil = w.pid[0] === 'e'; w.mut = allGenes(r.mut); w.glam = !!r.glam; w.wed = r.wed >= 0 ? r.wed : -1; w.fusedTo = r.fusedTo >= 0 ? r.fusedTo : -1; w.money = r.money || 0; w.scarlet = !!r.scarlet; w.patch = +r.plaster || 0; w.chains = (r.chains || []).slice();
       return w;
     });
     for (const w of this.worms) if (w.pid && w.pid !== 'e') { const o = this.worms.find((x) => x.char === w.char && x.pid === (w.evil ? 'e' : '')); if (o) { w.root = o.idx; w.twin = o.idx; if (o.twin < 0) o.twin = w.idx; } } // (an evil clone, 'e', is a worm of its own)
@@ -128,7 +132,8 @@ export class MirrorRace {
       if (A[k + 2] > w.count) { w.count = A[k + 2]; w.action = ACTIONS[A[k + 3]]; ev.push({ type: 'spasm', idx: i, action: w.action }); }
       if (!this.mine.has(i)) w.taps = A[k + 4];
       w.prog = A[k + 5];
-      if (A[k + 6] > w.lap) { w.lap = A[k + 6]; ev.push({ type: 'lap', idx: i, lap: w.lap }); }
+      if (A[k + 6] > w.lap) ev.push({ type: 'lap', idx: i, lap: A[k + 6] });
+      w.lap = A[k + 6];
       w.rank = A[k + 7];
       if (A[k + 8] >= 0 && !w.finished) { w.finished = true; w.finishTime = A[k + 8]; ev.push({ type: 'finish', idx: i }); }
       // The same noises and sights a host gets, worked out from what changed.
@@ -136,7 +141,7 @@ export class MirrorRace {
       if ((fl & 8) && !(w.shrunk > 0)) zapped = true;
       if ((fl & 16) && !(w.flat > 0)) ev.push({ type: 'squash', idx: i });
       FLAGS.forEach((name, bit) => { w[name] = fl & (1 << bit) ? 1 : 0; });
-      w.wed = fl & (1 << 27) ? 0 : -1; w.glam = !!(fl & (1 << 24)); w.knot = fl & (1 << 25) ? 1 : 0; w.fusedTo = fl & (1 << 26) ? 0 : -1;
+      w.wed = fl & (1 << 27) ? Math.max(0, w.wed) : -1; w.glam = !!(fl & (1 << 24)); w.knot = fl & (1 << 25) ? 1 : 0; w.fusedTo = -1;
       if ((fl & 32) && !w.out && !(fl & (1 << 26))) ev.push({ type: 'eaten', idx: i }); // (a worm that's been fused into another is gone, but not eaten)
       w.out = !!(fl & 32);
       if (A[k + 10] > 0 && !(w.fall > 0) && !((fl >> 22) & 3)) ev.push({ type: fl & 64 ? 'die' : fl & 1024 ? 'bitten' : 'fall', idx: i });
@@ -163,6 +168,7 @@ export class MirrorRace {
       if ((fl & 32768) && !w.scarlet) ev.push({ type: 'branded', idx: i });
       w.scarlet = !!(fl & 32768); w.cuts = (fl >> 16) & 7; w.half = w.cuts > 0;
     });
+    for (let i = 0; a.fu && i + 1 < a.fu.length; i += 2) if (this.worms[a.fu[i]] && this.worms[a.fu[i + 1]]) this.worms[a.fu[i]].fusedTo = a.fu[i + 1];
     if (zapped) ev.push({ type: 'zap' });
     this.order = [...this.worms].sort((x, y) => x.rank - y.rank);
     // Items and the random event.
@@ -176,7 +182,14 @@ export class MirrorRace {
     wx.bird = kind === 'bird' && E.length >= 5 ? { x: E[2], z: E[3], h: E[4], target: E.length >= 6 ? E[5] : -1 } : null;
     wx.monkey = kind === 'monkey' && E.length >= 4 ? { x: E[2] + (b.ev[0] === E[0] && b.ev.length >= 4 ? (b.ev[2] - E[2]) * f : 0), z: E[3] + (b.ev[0] === E[0] && b.ev.length >= 4 ? (b.ev[3] - E[3]) * f : 0) } : null;
     wx.xin = kind === 'wormx' && E.length >= 3 ? { idx: E[2] } : null;
-    wx.data = KINDS2.includes(kind) ? E.slice(2) : null;
+    // (Things that move slide between the two snapshots, the short way round where it's an angle: see SLIDES.)
+    const held = kind === 'frog' && wx.data ? wx.data[2] : -1, on = b.ev[0] === E[0] && b.ev.length === E.length;
+    wx.data = KINDS2.includes(kind) ? E.slice(2).map((v, i) => {
+      const how = on && (SLIDES[kind] || '')[i], d = how ? b.ev[i + 2] - v : 0;
+      return how === 'p' ? v + d * f : how === 'a' ? v + Math.atan2(Math.sin(d), Math.cos(d)) * f : v;
+    }) : null;
+    if (kind === 'frog' && E[4] >= 0 && E[4] !== held) ev.push({ type: 'tongue', idx: E[4] });
+    wx.len = a.en ? a.en[0] : 0; wx.title = a.en && a.en[1] >= 0 ? EVENT_KINDS[a.en[1]] : null;
     this.holes = []; for (let i = 0; a.ho && i + 2 < a.ho.length; i += 3) this.holes.push({ x: a.ho[i], z: a.ho[i + 1], r: a.ho[i + 2] });
     this.babies = []; for (let i = 0; a.bb && i + 2 < a.bb.length; i += 3) this.babies.push({ x: a.bb[i], z: a.bb[i + 1], owner: a.bb[i + 2] });
     wx.chain = (kind === 'chain' || kind === 'marry') && E.length >= 5 ? { a: E[2], b: E[3], far: !!E[4], t0: E[4] ? CHAIN.carry : 0 } : null;

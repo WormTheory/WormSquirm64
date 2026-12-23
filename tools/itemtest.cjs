@@ -35,13 +35,14 @@ const { chromium } = require('playwright');
   const before = await ws((me) => window.__ws.race.worms[me].items, me);
   await one(26); await run(5.5);
   check('the egg hatched into something', await ws((me) => window.__ws.race.worms[me].items, me) === before + 2);
-  await one(17); await run(2.5);
+  await one(17); await run(7); // (they wait for it, if one of them has sent it up in the air)
   check('the magnet brought three more', await ws((me) => window.__ws.race.worms[me].items, me) === before + 6);
   // The shovel: forwards, underground.
   const s0 = await ws((me) => { const w = window.__ws.race.worms[me]; w.stun = 0; return w.prog; }, me);
   await one(20); await run(1.2);
   check('the shovel took it up the road', await ws((me) => window.__ws.race.worms[me].prog, me) > s0 + 6);
   // The whistle: a bird comes.
+  await ws(() => { window.__ws.race.items.ents.length = 0; }); // (the decoy left earlier would take it in)
   await one(19); await run(0.2);
   check('the whistle brings the bird', await ws(() => window.__ws.race.weather.type) === 'bird');
   console.log('errors:', errs.length ? errs : 'none');

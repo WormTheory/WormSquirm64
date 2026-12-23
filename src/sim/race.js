@@ -7,12 +7,21 @@ import { makeAi, stepAi } from './ai.js';
 import { makeItems, stepItems, stun, popped, STUN } from './items.js';
 import { makeEvents, stepEvents, wash, drop, CHAIN } from './events.js';
 
-const TIMERS = ['stun', 'boost', 'star', 'shrunk', 'flat', 'howl', 'safe', 'slow', 'brolly', 'sauce', 'mirror', 'knot', 'shield', 'giant', 'hold'];
+const TIMERS = ['stun', 'boost', 'star', 'shrunk', 'flat', 'howl', 'safe', 'slow', 'brolly', 'sauce', 'mirror', 'knot', 'shield', 'spared', 'giant', 'hold'];
 
 export const STEP = 1 / 60;
 const COUNTDOWN = 5;       // seconds before GO (the track's name shows for the first of them)
 const AFTER_WINNER = 30;   // the race is called this long after the first worm finishes
 const DRAW_AFTER = 7.5;    // and this long after the bird has eaten the last player
+
+// Which way is forwards at a place on the road, as an angle: up the road, or down it while Reverse is on.
+export const forwards = (race, loc) => Math.atan2(loc.tx, loc.tz) + (race.weather.type === 'reverse' ? Math.PI : 0);
+
+// The worm that number i is part of now: itself, unless it's been fused into another (which may be in a third by now).
+export function bodyOf(race, i) {
+  for (let k = 0; k < race.worms.length && race.worms[i] && race.worms[race.worms[i].fusedTo]; k++) i = race.worms[i].fusedTo;
+  return i;
+}
 
 // Where the worm in grid place i starts.
 export const gridSlot = (track, i) => pointAt(track, -3 - 2.2 * i, i % 2 ? -3 : 3);
@@ -129,7 +138,8 @@ export class Race {
       a.x += dx * pull * ka; a.z += dz * pull * ka; b.x -= dx * pull * (1 - ka); b.z -= dz * pull * (1 - ka);
     }
     for (const w of this.worms) {
-      if (w.out || w.lift > 0) continue;
+      // (A worm in the air or on a hook comes down somewhere else: where it was on the road is no guide to where it'll be.)
+      if (w.out || w.lift > 0 || w.tow) { w.hint = -1; continue; }
       if (w.fall > 0) {
         // Fallen off (or dead): gone for a moment, then back in the middle of the road where it left.
         w.fall -= dt;
@@ -175,6 +185,7 @@ export class Race {
       w.s = loc.s; w.hint = loc.i;
       if (w.finished) continue;
       w.prog += back ? -ds : ds; // (and in reverse it's going the other way that counts)
+      if (back) { w.undone -= ds; continue; } // (nobody starts a lap or finishes going that way: events.js, turnBack, says where they've got to)
       const lap = Math.max(1, Math.min(this.laps, Math.floor(w.prog / L) + 1));
       if (lap > w.lap) { w.lap = lap; this.events.push({ type: 'lap', idx: w.idx, lap }); }
       if (w.prog >= this.laps * L) {

@@ -8,10 +8,12 @@
 //                   in {p: [[look, [action numbers]], ...]}        (controls, one entry per player it brought)
 //   host -> guests  room {room}                                    (the whole lobby state, whenever it changes)
 //                   deny {why}
-//                   start {track, racers: [{char, human}], seats, seatIdx: [worm number for each seat]}
+//                   start {track, racers: [{char, human}], seats, seatIdx: [worm number for each seat], chicks}
 //                   s {c, st, w}                                   (a snapshot of the race; see net/mirror.js)
-export const PROTO = 16, MAX_RACERS = 8;
-const LOBBY = 'open-games-v' + PROTO; // (a new protocol gets its own list, so nobody's shown a game they can't join)
+import { TRACKS } from '../sim/track.js';
+
+export const PROTO = 17, MAX_RACERS = 8;
+export const LOBBY = 'open-games-v' + PROTO; // (a new protocol gets its own list, so nobody's shown a game they can't join)
 
 // A room code: four letters, no look-alikes.
 export function roomCode() {
@@ -20,6 +22,18 @@ export function roomCode() {
   try { for (const v of crypto.getRandomValues(new Uint8Array(4))) s += A[v % A.length]; } catch (e) { for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)]; }
   return s;
 }
+
+// What other browsers say can't be taken on trust: a room, or the start of a race, is only believed if it's the right
+// shape, and only the parts of it that are looked for are kept. Returns null for one that makes no sense.
+const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const seatOk = (s) => s && typeof s.peer === 'string' && whole(s.local, 0, 3);
+function cleanRoom(r) {
+  if (!r || typeof r.code !== 'string' || !/^[A-Z]{4}$/.test(r.code) || !whole(r.track, 0, TRACKS.length - 1) || !Array.isArray(r.seats) || r.seats.length > MAX_RACERS) return null;
+  if (!r.seats.every((s) => seatOk(s) && whole(s.char, -1, 7))) return null;
+  return { code: r.code, priv: !!r.priv, track: r.track, cpu: !!r.cpu, phase: r.phase === 'race' ? 'race' : 'lobby', seats: r.seats.map((s) => ({ peer: s.peer, local: s.local, char: s.char })) };
+}
+const startOk = (m) => whole(m.track, 0, TRACKS.length - 1) && Array.isArray(m.racers) && m.racers.length > 0 && m.racers.length <= 16 && m.racers.every((r) => r && whole(r.char, 0, 8))
+  && Array.isArray(m.seats) && m.seats.every(seatOk) && Array.isArray(m.seatIdx) && m.seatIdx.length === m.seats.length && m.seatIdx.every((i) => whole(i, 0, m.racers.length - 1));
 
 export class Room {
   // n: how many players this browser brings. Everyone starts with no worm (char -1) and picks one. cb: { onRoom(), onStart(msg), onSnap(msg), onInput(peer, p), onPeerLeft(peer), onEnd(why) }
@@ -64,13 +78,15 @@ export class Room {
         this.sync();
       } else if (m.t === 'pick') this.applyPick(p, m.l | 0, m.c | 0);
       else if (m.t === 'in' && Array.isArray(m.p)) this.cb.onInput(p, m.p);
-    } else if (m.t === 'room' && m.room && (!this.hostPeer || p === this.hostPeer)) {
+    } else if (m.t === 'room' && (!this.hostPeer || p === this.hostPeer)) {
+      const room = cleanRoom(m.room);
+      if (!room) return;
       clearTimeout(this.waiting);
-      this.hostPeer = p; this.state = m.room;
+      this.hostPeer = p; this.state = room;
       this.cb.onRoom();
-    } else if (m.t === 'deny' && !this.state) this.end(m.why || "Couldn't join.");
+    } else if (m.t === 'deny' && !this.state) this.end(typeof m.why === 'string' ? m.why.slice(0, 120) : "Couldn't join.");
     else if (p !== this.hostPeer) return;
-    else if (m.t === 'start') this.cb.onStart(m);
+    else if (m.t === 'start') { if (startOk(m)) this.cb.onStart(m); }
     else if (m.t === 's') this.cb.onSnap(m);
   }
 
@@ -96,14 +112,15 @@ export class Room {
   set(key, value) { this.state[key] = value; this.sync(); }
   // dress: adds to the list of racers whatever has stuck to them in this room's earlier races (eaten by the bird,
   // cut in two, and so on). A worm's other half goes on the end of the list, so the seats' worm numbers hold.
-  start(dress = (r) => r) {
+  // more: anything else the race starts with (how many of the bird's chicks are left).
+  start(dress = (r) => r, more = {}) {
     const st = this.state;
     if (st.seats.length < 2) st.cpu = true; // a race needs someone to race
     for (const s of st.seats) if (s.char < 0) s.char = this.free(0, 1); // anyone still choosing gets what's left
     const used = new Set(st.seats.map((s) => s.char));
     const ai = st.cpu ? [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => !used.has(c)) : [];
     const msg = {
-      t: 'start', track: st.track,
+      ...more, t: 'start', track: st.track,
       racers: dress(ai.map((char) => ({ char, human: false })).concat(st.seats.map((s) => ({ char: s.char, human: true })))),
       seats: st.seats.map((s) => ({ peer: s.peer, local: s.local })), seatIdx: st.seats.map((_, k) => ai.length + k),
     };
@@ -134,7 +151,7 @@ export class OpenGames {
       tr.on.leave = (p) => this.games.delete(p);
       tr.on.msg = (p, m) => {
         if (!m) return;
-        if (m.t === 'ad' && typeof m.code === 'string') this.games.set(p, { code: m.code.slice(0, 8), n: m.n | 0, track: m.track | 0, racing: !!m.racing, at: Date.now() });
+        if (m.t === 'ad' && typeof m.code === 'string' && /^[A-Z]{4}$/.test(m.code)) this.games.set(p, { code: m.code, n: m.n | 0, track: m.track | 0, racing: !!m.racing, at: Date.now() });
         else if (m.t === 'gone') this.games.delete(p);
         else if (m.t === 'ask' && this.ad) tr.send({ t: 'ad', ...this.ad }, p);
       };

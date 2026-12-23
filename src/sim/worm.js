@@ -29,7 +29,7 @@ export function makeWorm(idx, char, human, x, z) {
     hint: -1, s: 0, prog: 0, lap: 1, rank: idx, finished: false, finishTime: 0,
     // What's happened to it. Timers count down in seconds: stunned, boosted, starred, shrunk, falling (or dead) and flattened.
     stun: 0, boost: 0, star: 0, shrunk: 0, fall: 0, flat: 0, slow: 0, // (slow: stuck in glue)
-    shield: 0, giant: 0,    // seconds left in a bubble, and as a giant
+    shield: 0, spared: 0, giant: 0, // seconds left in a bubble, of grace after it's burst, and as a giant
     heat: 0, hurts: 0,      // how baked it is (0 to 1), and how many times it's been hurt
     items: 0, item: -1,     // how many items it's had, and the last one
     dead: false, pit: false, // whether its "fall" is a death by baking, or a real fall into nothing (otherwise it just lies off the road)
@@ -49,6 +49,7 @@ export function makeWorm(idx, char, human, x, z) {
     brolly: 0, sauce: 0, mirror: 0, hic: 0, egg: 0, tow: null, hosed: null, magnet: null, // what items have done to it (items.js)
     wet: false, hot: false, // it's raining on it; there's a heatwave
     nested: 0, // taken to the nest and coming back: 1 spat out by a chick, 2 dropped in with no chicks left to eat it
+    undone: 0,              // how far it's gone the wrong way round while Reverse was on
     lift: 0, out: false };  // how high a bird is carrying it, and whether it's out of the race for good
 }
 

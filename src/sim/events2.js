@@ -1,9 +1,9 @@
 // More random events. These keep whatever a picture of them needs in ev.data, a short list of numbers, which is
 // also all that's sent to the other players in an online race. (events.js has the rest, and starts and stops these.)
 import { locate, pointAt } from './track.js';
-import { stun, popped } from './items.js';
-import { GENE } from './genes.js';
-import { drop, cutWorm, MAX_WORMS } from './events.js';
+import { stun, popped, swapPlaces } from './items.js';
+import { GENE, addGene } from './genes.js';
+import { drop, cutWorm, fling, MAX_WORMS } from './events.js';
 
 // The ones that run by themselves...
 export const KINDS2 = ['fog', 'wind', 'night', 'lowgrav', 'mower', 'sprinkler', 'roadworks', 'sinkhole', 'reverse', 'moles', 'chicken', 'ants', 'snail', 'frog', 'birds2', 'pace'];
@@ -13,8 +13,6 @@ export const VISITS2 = ['fisher', 'swapmeet', 'makeover', 'tax', 'knot', 'adopti
 const lead = (live) => live.reduce((a, b) => (!a || b.prog > a.prog ? b : a), null);
 const last = (live) => live.reduce((a, b) => (!a || b.prog < a.prog ? b : a), null);
 const near2 = (w, x, z, r) => (w.x - x) ** 2 + (w.z - z) ** 2 < r * r;
-// Sends a worm through the air to another place along the road (the tornado's way of doing it).
-const fling = (race, w, by) => { w.spin = { t: 0, s0: w.s, to: w.s + by }; w.lift = 0.01; w.spasm = null; w.queued = null; race.events.push({ type: 'twirl', idx: w.idx }); };
 
 // Starts one. Returns false if it can't happen just now.
 export function begin2(race, ev, kind, live) {
@@ -119,11 +117,13 @@ export function step2(race, ev, dt, live) {
       d[3] += dt;
       const u = Math.min(1, d[3] / 0.25);
       held.x += (d[0] - held.x) * u * 0.5; held.z += (d[1] - held.z) * u * 0.5; held.hold = 0.2; held.spasm = null;
+      // (It's pulled to the edge of the road, not off it.)
+      { const l = locate(tr, held.x, held.z, held.hint), over = Math.abs(l.lat) - (tr.hw - 0.3); if (over > 0) { held.x -= l.tz * over * Math.sign(l.lat); held.z += l.tx * over * Math.sign(l.lat); } }
       if (d[3] > 1) { const p = pointAt(tr, fr.s - 3, 0); held.x = p.x; held.z = p.z; held.stun = 0.6; held.hint = -1; d[2] = -1; fr.wait = 1.6; }
     } else if ((fr.wait -= dt) <= 0) {
       let prey = null, best = 64;
       for (const w of live) { if (w.finished || w.fall > 0 || w.lift > 0 || w.star > 0 || w.giant > 0) continue; const q = (w.x - d[0]) ** 2 + (w.z - d[1]) ** 2; if (q < best) { best = q; prey = w; } }
-      if (prey && !popped(race, prey)) { d[2] = prey.idx; d[3] = 0; race.events.push({ type: 'grab', idx: prey.idx }); } else fr.wait = 0.4;
+      if (prey && !popped(race, prey)) { d[2] = prey.idx; d[3] = 0; race.events.push({ type: 'tongue', idx: prey.idx }); } else fr.wait = 0.4;
     }
   } else if (k === 'pace') {
     const pc = ev.pace;
@@ -145,7 +145,9 @@ export function always2(race, dt) {
     if (h.r < h.to) h.r = Math.min(h.to, h.r + dt * 1.2);
     for (const w of race.worms) if (!w.out && !w.finished && !(w.fall > 0) && !(w.lift > 0) && !(w.star > 0) && !(w.safe > 0) && near2(w, h.x, h.z, h.r * 0.8)) {
       // (Down it goes; the hand puts it back just past the hole, and it isn't to fall straight back in.)
-      drop(race, w, 'fall'); w.pit = true; w.fall = 1.6; w.safe = 4; w.s = locate(race.track, h.x, h.z, -1).s + h.r + 1.6;
+      drop(race, w, 'fall'); w.pit = true; w.fall = 1.6; w.safe = 4;
+      const L = race.track.length, on = locate(race.track, h.x, h.z, -1).s + h.r + 1.6 - w.s, ds = on - Math.round(on / L) * L;
+      w.s += ds; if (race.weather.type === 'reverse') { w.prog -= ds; w.undone -= ds; } else w.prog += ds;
     }
   }
   for (const b of race.babies || []) {
@@ -165,7 +167,7 @@ export function deed2(race, ev, w) {
   else if (ev.type === 'swapmeet') {
     // It and some other worm are put down in each other's places.
     const o = live.filter((q) => !(q.fall > 0) && !(q.lift > 0)).sort(() => rng() - 0.5)[0];
-    if (o) { for (const key of ['x', 'z', 's', 'hint', 'prog', 'lap']) { const t = w[key]; w[key] = o[key]; o[key] = t; } o.spasm = null; race.events.push({ type: 'swap', idx: w.idx, other: o.idx }); }
+    if (o) swapPlaces(race, w, o);
   } else if (ev.type === 'makeover') { w.glam = true; race.events.push({ type: 'branded', idx: w.idx, quiet: true }); }
   else if (ev.type === 'tax') {
     // Half of what it has, to whoever's last.
@@ -180,7 +182,7 @@ export function deed2(race, ev, w) {
     const o = live.filter((q) => !(q.fall > 0) && !(q.lift > 0) && !(q.fusedTo >= 0)).sort((a, b) => ((a.x - w.x) ** 2 + (a.z - w.z) ** 2) - ((b.x - w.x) ** 2 + (b.z - w.z) ** 2))[0];
     if (!o) return;
     o.out = true; o.fusedTo = w.idx; w.human = w.human || o.human; if (w.human) w.ai = null; o.human = false;
-    w.mut[GENE.long] = Math.min(9, w.mut[GENE.long] + 3); w.mut[GENE.head]++;
+    addGene(w.mut, GENE.long, 3); addGene(w.mut, GENE.head);
     for (const m of o.chains) { const q = race.worms[m]; if (q) q.chains = q.chains.filter((i) => i !== o.idx); }
     o.chains = [];
     race.events.push({ type: 'fusion', idx: w.idx, other: o.idx });

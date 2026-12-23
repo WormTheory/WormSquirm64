@@ -37,6 +37,22 @@ const path = require('path');
   check('host opens a room with a four-letter code', /^[A-Z]{4}$/.test(code || ''));
 
   const guest = await open('guest');
+  // Somebody else's page answers a newcomer with a refusal, a room and an advert that have code in them.
+  const crook = await ctx.newPage();
+  await crook.goto('http://ws.test/index.html?net=local');
+  await crook.evaluate((lobby) => {
+    const nasty = '<img src=x onerror="window.broken=1">';
+    for (const code of ['QQQQ', 'ZZZZ']) { const bc = new BroadcastChannel('ws64:' + code); bc.postMessage({ from: 'crook', hb: 1 }); bc.onmessage = (e) => { if (!e.data.d) { if (e.data.hb && !e.data.to) bc.postMessage({ from: 'crook', hb: 1 }); return; } bc.postMessage({ from: 'crook', to: e.data.from, d: code === 'QQQQ' ? { t: 'deny', why: nasty } : { t: 'room', room: { code: nasty, seats: [{ peer: nasty, local: 0, char: 0 }], track: 0, phase: 'lobby' } } }); }; }
+    const ad = new BroadcastChannel('ws64:' + lobby); setInterval(() => ad.postMessage({ from: 'crook', d: { t: 'ad', code: nasty, n: 1, track: 0 } }), 200);
+  }, await guest.ws(() => window.__ws.lobby));
+  await guest.page.waitForTimeout(700);
+  for (const code of ['QQQQ', 'ZZZZ']) { await guest.ws((c) => window.__ws.online.join(c), code); await guest.page.waitForTimeout(900); if (code === 'QQQQ') check('a refusal is shown as plain text', (await guest.page.locator('.panel').innerText()).includes('<img src=x')); }
+  check("nothing another browser sends runs in a player's page", await guest.ws(() => window.broken === undefined && !document.querySelector('.panel img[src=x]')));
+  check('and a room that makes no sense is ignored', await guest.ws(() => window.__ws.menus.screen) === 'online-wait');
+  await crook.close();
+  // Hosting, and thinking better of it before the room is open.
+  await guest.ws(() => { const o = window.__ws.online; o.leave(); o.host(); o.leave(); }); await guest.page.waitForTimeout(400);
+  check('a room that was cancelled while it was opening stays closed', await guest.ws(() => window.__ws.online.room === null && window.__ws.menus.screen === 'online'));
   await guest.page.waitForSelector(`#ws-games button:has-text("${code}")`, { timeout: 8000 }).catch(() => {});
   await guest.shot('browse');
   check('the room shows in the guest\'s open games list', await guest.page.locator(`#ws-games button:has-text("${code}")`).count() === 1);
@@ -73,6 +89,20 @@ const path = require('path');
   check('both show the same finishing order', await order(host) === await order(guest));
   await host.key('Enter', 800); // BACK TO LOBBY
   check('both are back in the lobby', await host.ws(() => window.__ws.menus.screen) === 'room' && await guest.ws(() => window.__ws.menus.screen) === 'room');
+
+  // The next race starts with what the last one did: a chick gone, two worms married. And the guest's worm is fused into another.
+  // (Said to the host's record of the last race, and then that race's score screen is gone through again.)
+  await host.key('Enter', 700);
+  await host.ws(() => { const r = window.__ws.race; while (r.clock < 1) r.step(1 / 60); r.weather.on = false; r.weather.next = Infinity; r.chicks = 1; r.worms[2].wed = 3; r.worms[3].wed = 2; const A = ['SQUIRM', 'WIGGLE', 'FLOP']; for (let n = 0; r.state !== 'done' && n < 60000; n++) { if (n % 12 === 0) r.worms.forEach((w) => { if (w.human) r.press(w.idx, A[(n / 12) % 3]); }); r.step(1 / 60); } });
+  await host.page.waitForTimeout(3200); await host.key('Enter', 800); await host.key('Enter', 6200);
+  const kept = (t) => t.ws(() => { const r = window.__ws.race; return r.chicks === 1 && r.worms[2].wed >= 0 && r.worms[3].wed >= 0 && !(r.worms[1].wed >= 0); });
+  check('dead chicks and marriages last from race to race, for both', await kept(host) && await kept(guest));
+  await host.ws((g) => { const r = window.__ws.race, o = r.worms[2]; r.weather.on = false; r.weather.next = Infinity; o.x = r.worms[g].x + 0.4; o.z = r.worms[g].z; for (const w of r.worms) if (w !== o && w.idx !== g) w.lift = 1; window.__ws.event('fused', 2); for (let n = 0; n < 120; n++) r.step(1 / 60); }, mine);
+  await guest.page.waitForTimeout(700);
+  check('a guest whose worm is fused is moved to the worm it is in', await guest.ws(() => window.__ws.G.players[0].me) === 2 && await host.ws((g) => window.__ws.race.worms[g].fusedTo, mine) === 2);
+  const n0 = await host.ws(() => window.__ws.race.worms[2].count);
+  for (let i = 0; i < 12; i++) { await guest.page.keyboard.press(keys[i % 4]); await guest.page.waitForTimeout(240); }
+  check('and drives it', await host.ws(() => window.__ws.race.worms[2].count) - n0 > 5 && await host.ws(() => window.__ws.race.worms[2].ai === null));
 
   await host.page.close();
   await guest.page.waitForTimeout(7000);

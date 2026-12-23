@@ -449,7 +449,8 @@ export class Menus {
     if (this.tickFn) return this.tickFn(all);
     if (this.screen === 'dialog') { if (all.back && this.onBack) this.onBack(); else this.steer(all); return; }
     if (this.screen === 'tracks') {
-      if (all.back) { s.players.forEach((p) => { p.char = -1; }); if (s.spectate) this.players(); else this.worms(); } else this.steer(all);
+      // (again: this came from a results screen, to go on with the same game somewhere else. Going back means starting over.)
+      if (all.back) { s.again = false; s.players.forEach((p) => { p.char = -1; }); if (s.spectate) this.players(); else this.worms(); } else this.steer(all);
       return;
     }
     if (this.screen === 'players') {

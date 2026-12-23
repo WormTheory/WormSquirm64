@@ -105,7 +105,7 @@ are copied to an evil clone and are kept by both pieces of a worm that's cut.
 
 - **Events** (`src/sim/events2.js`, drawn by `src/fxview2.js`): fog, wind, night, low gravity, a lawnmower that
   splits what it runs over, a sprinkler, roadworks, a sinkhole that stays, and a spell of everyone going the other way
-  round; a mole uprising, a chicken, an ant parade for whoever's last, a snail trailing glue, a frog with a long
+  round (when it ends, each is put down where its progress says it is); a mole uprising, a chicken, an ant parade for whoever's last, a snail trailing glue, a frog with a long
   tongue, two birds one after the other, and a pace worm nobody may pass; and more calls from the hand: a fisherman's
   cast, a swap meet, a makeover, a tax audit, a knot, an adoption (a baby that trips other worms), a marriage (a chain,
   and points shared), and two worms fused into one. `tools/eventtest.cjs` runs each of them.
@@ -147,6 +147,7 @@ There is no game server: GitHub Pages only serves files. Players' browsers talk 
 node tools/simstats.mjs 200   # runs 200 races per pressing style; nothing should beat four presses a second, roughly forwards
 node tools/simstats.mjs 100 7 events   # the same on track 7 (Wormbow Road) with random events on
 
+node tools/rulestest.mjs       # rules that are easy to break: bubbles, birds, cuts, Reverse, what a guest's picture is told
 node tools/trackcheck.mjs      # each track's length and tightest bend; a bend tighter than the road is wide folds over itself
 ```
 
@@ -163,6 +164,9 @@ letter carry over.
 `tools/mutanttest.cjs` checks the evil clone, the Long mutation and the sharing-out of accessories.
 
 `tools/xtest.cjs` checks Worm X, the monkey's entrance and a bird taking a chained pair.
+
+`tools/menutest.cjs` goes round the screens after a race and checks what's left over from it: changing track, a
+controller unplugged mid-turn, the picture's memory, who drives a fused worm.
 
 `tools/nettest.cjs` plays a whole online race between two tabs of a headless browser (host, join from the
 open games list, race, results, back to the lobby, host leaves) and says what passed.

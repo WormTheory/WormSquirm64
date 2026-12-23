@@ -20,7 +20,7 @@ import { locate, pointAt } from './track.js';
 import { stun, popped } from './items.js';
 import { makeAi } from './ai.js';
 import { makeWorm } from './worm.js';
-import { GENES, GENE, MOST, airOf } from './genes.js';
+import { GENES, GENE, addGene, airOf } from './genes.js';
 import { KINDS2, VISITS2, begin2, step2, always2, deed2 } from './events2.js';
 
 export const EVENT_KINDS = ['none', 'rain', 'heat', 'bird', 'stomp', 'moon', 'twister', 'quake', 'frost', 'hail', 'dizzy', 'split', 'check', 'brand', 'monkey', 'chain', 'wormx', 'clone', 'gene',
@@ -49,7 +49,12 @@ export function makeEvents(race, on, freq = 5, kinds = null) {
   const wait = 5 / Math.max(1, Math.min(10, freq));
   const may = ['rain', 'heat', 'stomp', 'moon', 'bird', 'twister', 'quake', 'frost', 'hail', 'dizzy', 'split', 'check', 'brand', 'monkey', 'chain', 'wormx', 'clone', 'gene',
   'fog', 'wind', 'night', 'lowgrav', 'mower', 'sprinkler', 'roadworks', 'sinkhole', 'reverse', 'moles', 'chicken', 'ants', 'snail', 'frog', 'birds2', 'pace', 'fisher', 'swapmeet', 'makeover', 'tax', 'knot', 'adoption', 'fused', 'marry'].filter((k) => !kinds || kinds.includes(k));
-  return { on, wait, may, twister: null, monkey: null, chain: null, xin: null, clone: null, gene: -1, visit: -1, type: 'none', t: 0, next: on && may.length ? race.rng.range(8, 14) * wait : Infinity, bird: null, stomp: null, wolf: -1 };
+  return clearEvent({ on, wait, may, t: 0, next: on && may.length ? race.rng.range(8, 14) * wait : Infinity });
+}
+// No event: every trace of the last one gone.
+export function clearEvent(ev) {
+  return Object.assign(ev, { type: 'none', bird: null, stomp: null, twister: null, hail: null, monkey: null, chain: null, xin: null, clone: null, gene: -1, visit: -1, wolf: -1, want: -1,
+    done: false, data: null, mow: null, hills: null, snail: null, frog: null, pace: null });
 }
 
 // The worms the hand may call on for a visit (the knife will cut a piece of a worm again, into quarters and eighths, while there's room for more worms).
@@ -92,14 +97,14 @@ const chainable = (live) => live.filter((w) => !(w.fall > 0) && !(w.lift > 0) &&
 // Every worm joined to this one by chains, however many links away, itself included (and still in the race).
 export function chainGang(race, w) {
   const seen = [w];
-  for (let k = 0; k < seen.length; k++) for (const i of seen[k].chains) { const o = race.worms[i]; if (o && !o.out && !seen.includes(o)) seen.push(o); }
+  for (let k = 0; k < seen.length; k++) for (const i of seen[k].chains) { const o = race.worms[i]; if (o && !o.out && !o.finished && !seen.includes(o)) seen.push(o); }
   return seen;
 }
 function foresee(race, ev) {
   const rng = race.rng, live = race.worms.filter((w) => !w.out && !w.finished), kind = pickKind(race, ev.may);
   let idx = -1;
   if (VISITS.includes(kind)) { const able = visitable(race, kind, live); if (able.length) idx = rng.pick(able).idx; }
-  else if ((kind === 'bird' || kind === 'moon') && live.length >= 2) idx = rng.pick(live).idx;
+  else if ((kind === 'bird' || kind === 'birds2' || kind === 'moon') && live.length >= 2) idx = rng.pick(live).idx;
   else if (kind === 'chain' || kind === 'marry') { const able = chainable(live); if (able.length >= 2) idx = rng.pick(able).idx; }
   ev.omen = { kind, idx };
   if (idx >= 0) race.events.push({ type: 'omen', idx });
@@ -136,7 +141,10 @@ export function cutWorm(race, w) {
     // (The back is nobody's to drive, whoever had the worm: the computer takes it, and it races for itself.)
     // (Half a worm cut again makes two quarters, and so on down.)
     w.cuts++;
-    const l = locate(race.track, w.x, w.z, w.hint), t = { ...w, idx: race.worms.length, tired: {}, spasm: null, queued: null, human: false, ai: makeAi(rng), wash: null, spring: null, spin: null, slide: null, second: true, pid: w.pid + String(w.cuts), from: w.idx, chains: [], mut: w.mut.slice() };
+    // (What was happening to it, a bubble or a magnet or an egg, stays with the front.)
+    const l = locate(race.track, w.x, w.z, w.hint), t = makeWorm(race.worms.length, w.char, false, w.x, w.z);
+    for (const k of ['look', 'aim', 's', 'hint', 'prog', 'lap', 'rank', 'heat', 'hurts', 'cuts', 'evil', 'root', 'glam']) t[k] = w[k];
+    Object.assign(t, { ai: makeAi(rng), second: true, pid: w.pid + String(w.cuts), from: w.idx, mut: w.mut.slice() });
     // What it was wearing is shared out: the chain, the letter and the plasters, in that order, the front
     // piece taking the first half of them and the back piece the rest. The money it has at that moment is split evenly.
     {
@@ -148,13 +156,39 @@ export function cutWorm(race, w) {
       for (const k of back) if (k.startsWith('chain')) { const mate = race.worms[+k.slice(5)]; t.chains.push(mate.idx); mate.chains = mate.chains.map((i) => (i === w.idx ? t.idx : i)); w.chains = w.chains.filter((i) => i !== mate.idx); }
       t.money = w.money / 2; w.money = t.money; // (down the middle, to the cent)
       // (Regeneration: the piece cut off grows straight back to a whole worm.)
-      if (w.mut[GENE.regen]) { t.cuts = 0; t.half = false; }
+      if (w.mut[GENE.regen]) t.cuts = 0;
     }
-    w.half = t.half = true; w.twin = t.idx; t.twin = w.idx;
+    w.half = true; t.half = t.cuts > 0; w.twin = t.idx; t.twin = w.idx;
     w.x += l.tx * 0.9; w.z += l.tz * 0.9; t.x -= l.tx * 1.1; t.z -= l.tz * 1.1;
     w.stun = t.stun = 0.9; w.hurts++; t.hurts++;
     race.worms.push(t);
     race.events.push({ type: 'cut', idx: w.idx, twin: t.idx });
+}
+
+// Sends a worm through the air to another place along the road, `by` further on (or back), to come down in the middle.
+export function fling(race, w, by) {
+  w.spin = { t: 0, s0: w.s, to: w.s + by, lat: locate(race.track, w.x, w.z, w.hint).lat };
+  w.lift = 0.01; w.spasm = null; w.queued = null;
+  race.events.push({ type: 'twirl', idx: w.idx });
+}
+
+// The end of Reverse. Everyone has been getting ahead by going backwards, so the race and the road no longer agree:
+// whoever did best is the furthest back. So they're all whirled up and come down where the race says they are, each
+// in the place it had. (The race gives up the average of what they've gained, so it's as short a flight as can be.)
+function turnBack(race) {
+  const tr = race.track, L = tr.length, all = race.worms.filter((w) => !w.out && !w.finished);
+  for (const w of all) if (w.lift > 0 || w.tow) {
+    // (One that's in the air, or on a hook, is taken from where it's got to.)
+    const s = locate(tr, w.x, w.z, -1).s, ds = s - w.s - Math.round((s - w.s) / L) * L;
+    w.s = s; w.prog -= ds; w.undone -= ds; w.spin = w.spring = w.tow = null;
+  }
+  const off = all.reduce((n, w) => n + 2 * w.undone, 0) / (all.length || 1);
+  for (const w of all) {
+    const by = 2 * w.undone - off;
+    w.prog -= off; w.undone = 0;
+    if (!w.nested) { w.fall = 0; w.dead = w.bit = w.pit = false; fling(race, w, by - Math.round(by / L) * L); }
+    w.s = (((w.s + by) % L) + L) % L;
+  }
 }
 
 // (kind can be given, to start a particular event, and the worm it's to pick on: the tests do.)
@@ -163,19 +197,22 @@ export function begin(race, ev, force, target) {
   // (What was foreseen happens, to the worm foreseen if it's still there to be had.)
   const omen = !force && ev.omen ? ev.omen : force && target !== undefined ? { kind: force, idx: target } : null, pick = (able) => (omen && able.find((w) => w.idx === omen.idx)) || rng.pick(able);
   ev.omen = null;
+  // (It can't happen after all. Something else is tried before long; something that was sent for just doesn't come.)
+  const off = (lo = 2, hi = 5) => { clearEvent(ev); ev.title = null; if (!force) ev.next = rng.range(lo, hi); };
   let kind = force || (omen ? omen.kind : pickKind(race, ev.may));
+  // (The early bird: one bird, and then, when it's gone, another.)
+  let early = kind === 'birds2';
+  if (early) kind = 'bird';
   // (A wolf needs someone to hunt, and the bird always leaves someone to race: failing that, whatever else is allowed, or nothing.)
   if ((kind === 'moon' || kind === 'bird') && live.length < 2) {
-    const other = ev.may.filter((k) => k !== 'moon' && k !== 'bird');
-    if (!other.length) { ev.next = rng.range(GAP[0], GAP[1]) * ev.wait; return; }
-    kind = pickKind(race, other);
+    const other = ev.may.filter((k) => k !== 'moon' && k !== 'bird' && k !== 'birds2');
+    if (force || !other.length) return off(GAP[0] * ev.wait, GAP[1] * ev.wait);
+    kind = pickKind(race, other); early = false;
   }
-  // (Two birds: one, and then, when it's gone, another.)
-  if (kind === 'birds2') { ev.again = true; ev.title = 'birds2'; kind = 'bird'; }
-  ev.type = kind; ev.t = 0;
+  clearEvent(ev); ev.type = kind; ev.t = 0;
   // (The newer ones that run by themselves are in events2.js.)
   if (KINDS2.includes(kind)) {
-    if (!begin2(race, ev, kind, live)) { ev.type = 'none'; ev.next = rng.range(2, 5); return; }
+    if (!begin2(race, ev, kind, live)) return off();
     race.events.push({ type: 'event', kind });
     return;
   }
@@ -191,7 +228,7 @@ export function begin(race, ev, force, target) {
   else if (VISITS.includes(kind)) {
     // The hand picks a worm that's free to be bothered.
     const able = visitable(race, kind, live);
-    if (!able.length) { ev.type = 'none'; ev.next = rng.range(2, 5); return; } // (nobody suitable: try something else shortly)
+    if (!able.length) return off(); // (nobody suitable: try something else shortly)
     ev.visit = pick(able).idx; ev.done = false; ev.len = VISIT.len;
     if (kind === 'clone') {
       // The tank comes down on the road a little way ahead of the worm it's copying, nearer the middle.
@@ -202,7 +239,7 @@ export function begin(race, ev, force, target) {
     if (kind === 'gene') { ev.gene = Math.floor(rng() * GENES.length) % GENES.length; ev.len = GENE_LEN; }
   } else if (kind === 'wormx') {
     // A stranger joins the race, once: he comes up from behind the leader and goes straight past.
-    if (!live.length || race.worms.length >= MAX_WORMS || race.worms.some((w) => w.char === X_CHAR)) { ev.type = 'none'; ev.next = rng.range(2, 5); return; }
+    if (!live.length || race.worms.length >= MAX_WORMS || race.worms.some((w) => w.char === X_CHAR)) return off();
     const lead = live.reduce((a, b) => (b.prog > a.prog ? b : a)), w = makeWorm(race.worms.length, X_CHAR, false, lead.x, lead.z);
     w.ai = makeAi(rng); w.lap = lead.lap; w.rank = race.worms.length;
     race.worms.push(w);
@@ -214,7 +251,7 @@ export function begin(race, ev, force, target) {
     // Two worms: one picked, and whoever's nearest it that it isn't chained to already. (Either may be on other
     // chains: that's how a chain gang grows.)
     const able = chainable(live), a = able.length ? pick(able) : null, others = a ? able.filter((o) => o !== a && !a.chains.includes(o.idx)) : [];
-    if (!others.length) { ev.type = 'none'; ev.next = rng.range(2, 5); return; }
+    if (!others.length) return off();
     const gap = (o) => (o.x - a.x) ** 2 + (o.z - a.z) ** 2, b = others.reduce((m, o) => (gap(o) < gap(m) ? o : m));
     const far = Math.sqrt(gap(b)) > CHAIN.near, L = tr.length;
     ev.chain = { a: a.idx, b: b.idx, far, t0: far ? CHAIN.carry : 0, from: [[a.x, a.z], [b.x, b.z]], to: null };
@@ -227,7 +264,7 @@ export function begin(race, ev, force, target) {
     }
     ev.done = false; ev.len = ev.chain.t0 + CHAIN.at + 1.3;
   } else if (kind === 'monkey') {
-    if (live.length < 2) { ev.type = 'none'; ev.next = rng.range(2, 5); return; }
+    if (live.length < 2) return off();
     const lead = live.reduce((a, b) => (b.prog > a.prog ? b : a), live[0]), p = pointAt(tr, lead.s + 14, 0);
     ev.monkey = { x: p.x, z: p.z, held: [], thrown: -1 }; ev.len = MONKEY.drop + MONKEY.cap + MONKEY.toss + MONKEY.flee;
   } else if (kind === 'dizzy') { ev.len = rng.range(7, 9); for (const w of race.worms) w.wise = rng.range(1.2, 5); }
@@ -238,12 +275,13 @@ export function begin(race, ev, force, target) {
     // (It takes everyone chained to its prey too, so it leaves a chain gang alone if they're all there is.)
     // (And it won't touch anything with a beak: that's family.)
     const birdless = live.filter((w) => !w.mut[GENE.beak]);
-    if (!birdless.length) { ev.type = 'none'; ev.next = rng.range(2, 5); return; }
+    if (!birdless.length) return off();
     // (A worm that's left a decoy: the bird takes that, and goes home pleased with itself.)
-    { const lures = race.items.ents.filter((o) => o.type === 'decoy'); if (lures.length && !force) { race.items.ents.splice(race.items.ents.indexOf(lures[0]), 1); race.events.push({ type: 'pop', idx: lures[0].owner }); ev.type = 'none'; ev.next = rng.range(GAP[0], GAP[1]) * ev.wait; return; } }
+    { const lures = race.items.ents.filter((o) => o.type === 'decoy'); if (lures.length) { race.items.ents.splice(race.items.ents.indexOf(lures[0]), 1); race.events.push({ type: 'pop', idx: lures[0].owner }); return off(GAP[0] * ev.wait, GAP[1] * ev.wait); } }
     const fair = birdless.filter((w) => chainGang(race, w).length < live.length), prey = pick(fair.length ? fair : birdless), a = rng.range(0, Math.PI * 2);
     ev.bird = { target: prey.idx, x: prey.x + Math.cos(a) * 40, z: prey.z + Math.sin(a) * 40, h: BIRD_HIGH, got: false, ax: Math.cos(a), az: Math.sin(a) };
     ev.len = BIRD_IN + BIRD_OUT;
+    if (early) { ev.again = true; ev.title = 'birds2'; } // (only now that there is a first bird)
   } else {
     // The legs cross the road just ahead of one of the worms, one footfall after another from one side to the other.
     const near = live.length ? rng.pick(live) : race.worms[0], s0 = near.s + rng.range(0, 5), side = rng() < 0.5 ? -1 : 1;
@@ -290,7 +328,7 @@ export function stepEvents(race, dt) {
     const sp = w.spin;
     if (!sp) continue;
     sp.t += dt * airOf(w.mut);
-    const u = Math.min(1, sp.t / TWIST.secs), p = pointAt(race.track, sp.s0 + (sp.to - sp.s0) * u, 0);
+    const u = Math.min(1, sp.t / TWIST.secs), p = pointAt(race.track, sp.s0 + (sp.to - sp.s0) * u, sp.lat * (1 - u));
     w.x = p.x; w.z = p.z; w.lift = u < 1 ? 0.01 + TWIST.high * Math.sin(Math.PI * u) : 0; w.stun = Math.max(w.stun, 0.3);
     if (u >= 1) { w.spin = null; w.stun = 0.5; }
   }
@@ -323,8 +361,7 @@ export function stepEvents(race, dt) {
     tw.x = p.x; tw.z = p.z;
     for (const w of live) {
       if (w.finished || w.star > 0 || w.safe > 0 || (w.x - tw.x) ** 2 + (w.z - tw.z) ** 2 > TWIST.reach * TWIST.reach) continue;
-      w.spin = { t: 0, s0: w.s, to: w.s + rng.range(-14, 22) }; w.lift = 0.01; w.spasm = null; w.queued = null; w.safe = 4;
-      race.events.push({ type: 'twirl', idx: w.idx });
+      fling(race, w, rng.range(-14, 22)); w.safe = 4;
     }
   } else if (ev.type === 'quake') {
     // A fit of shaking every second or so; each one tips over some of the worms.
@@ -354,9 +391,11 @@ export function stepEvents(race, dt) {
       if (ev.t < VISIT.at) { w.hold = 0.2; w.spasm = null; } // it's kept still until the deed is done
       else {
         ev.done = true;
-        if (ev.type === 'check') { w.money += 30; race.events.push({ type: 'paid', idx: w.idx }); }
+        // (Knocked off the road since it was picked, or home already: the hand has missed its chance.)
+        if (w.finished || w.fall > 0 || w.lift > 0) { ev.gene = -1; ev.clone = null; ev.len = VISIT.len; }
+        else if (ev.type === 'check') { w.money += 30; race.events.push({ type: 'paid', idx: w.idx }); }
         else if (ev.type === 'brand') { w.scarlet = true; w.hurts++; race.events.push({ type: 'branded', idx: w.idx }); }
-        else if (ev.type === 'gene') { w.mut[ev.gene] = Math.min(MOST, w.mut[ev.gene] + 1); w.hurts++; race.events.push({ type: 'jab', idx: w.idx }); race.events.push({ type: 'mutation', idx: w.idx, gene: ev.gene }); }
+        else if (ev.type === 'gene') { addGene(w.mut, ev.gene); w.hurts++; race.events.push({ type: 'jab', idx: w.idx }); race.events.push({ type: 'mutation', idx: w.idx, gene: ev.gene }); }
         else if (ev.type === 'clone') { w.hurts++; race.events.push({ type: 'jab', idx: w.idx }); }
         else if (ev.type === 'split') cutWorm(race, w);
         else deed2(race, ev, w);
@@ -468,16 +507,20 @@ export function stepEvents(race, dt) {
       const k = Math.min(1, ev.t / BIRD_IN), left = Math.max(0.05, BIRD_IN - ev.t);
       b.x += ((prey.x - b.x) / left) * dt; b.z += ((prey.z - b.z) / left) * dt;
       b.h = BIRD_HIGH * (1 - k) ** 2 + 1.2;
-      if (k >= 1) { b.got = true; prey.spasm = null; prey.queued = null; race.events.push({ type: 'grab', idx: prey.idx }); }
+      if (k >= 1) {
+        b.got = true;
+        // (Its prey has crossed the line, or gone some other way: it leaves with nothing.)
+        if (prey.finished || prey.out) b.target = -1;
+        else { prey.spasm = null; prey.queued = null; race.events.push({ type: 'grab', idx: prey.idx }); }
+      }
     } else {
       const u = (ev.t - BIRD_IN) / BIRD_OUT;
       b.x += b.ax * 16 * dt * (0.3 + u); b.z += b.az * 16 * dt * (0.3 + u);
       b.h = 1.2 + BIRD_HIGH * u * u;
-      prey.x = b.x; prey.z = b.z; prey.lift = Math.max(0.01, b.h - 1);
       // Every worm chained to its prey goes too, the whole gang dangling one under another, and they're all fed to
       // the chicks together.
-      const gang = chainGang(race, prey);
-      gang.forEach((m, k) => { if (k) { m.x = b.x; m.z = b.z; m.lift = Math.max(0.01, b.h - 1 - 2.4 * k); m.spasm = null; m.queued = null; m.fall = 0; } });
+      const gang = prey ? chainGang(race, prey) : [];
+      gang.forEach((m, k) => { m.x = b.x; m.z = b.z; m.lift = Math.max(0.01, b.h - 1 - 2.4 * k); m.spasm = null; m.queued = null; m.fall = 0; });
       if (u >= 1) for (const m of gang) {
         // At the nest. A chick eats it, unless it's covered in spikes (it comes straight back up, unharmed) or
         // there are no chicks left (it's dropped in the nest and jumps out again). A poisonous worm does for the
@@ -533,7 +576,7 @@ export function stepEvents(race, dt) {
       race.events.push({ type: 'stomp', x: f.x, z: f.z });
       for (const w of live) {
         if ((w.x - f.x) ** 2 + (w.z - f.z) ** 2 > FOOT_R * FOOT_R) continue;
-        if (w.mut[GENE.shell]) continue; // (a shell takes the weight)
+        if (w.finished || w.mut[GENE.shell] || popped(race, w)) continue; // (a shell takes the weight)
         w.flat = rng.range(5, 10); w.spasm = null; w.star = 0;
         race.events.push({ type: 'squash', idx: w.idx });
       }
@@ -541,22 +584,23 @@ export function stepEvents(race, dt) {
   }
   if (ev.t >= ev.len) {
     if (race.worms[ev.wolf]) race.worms[ev.wolf].wolf = 0;
-    ev.type = 'none'; ev.bird = null; ev.stomp = null; ev.wolf = -1; ev.twister = null; ev.hail = null; ev.visit = -1; ev.chain = null; ev.xin = null; ev.clone = null; ev.gene = -1;
-    if (ev.monkey) { for (const i of ev.monkey.held) { const w = race.worms[i]; if (w.lift > 0 || w.toss) { w.lift = 0; w.toss = null; } } ev.monkey = null; }
+    if (ev.monkey) { for (const i of ev.monkey.held) { const w = race.worms[i]; if (w.lift > 0 || w.toss) { w.lift = 0; w.toss = null; } } }
     for (const w of race.worms) { w.slide = null; w.wasSpasm = null; }
     ev.next = ev.on ? rng.range(GAP[0], GAP[1]) * ev.wait : Infinity; // (an event started by hand with events off isn't followed by more)
     for (const w of race.worms) w.wash = null;
     race.events.push({ type: 'event', kind: 'none' });
-    ev.data = null; ev.mow = null; ev.hills = null; ev.snail = null; ev.frog = null; ev.pace = null;
+    if (ev.type === 'reverse') turnBack(race);
+    clearEvent(ev);
     for (const w of race.worms) if (w.lift > 0 && !w.spin && !w.spring && !w.toss) w.lift = 0;
-    if (ev.again) { ev.again = false; begin(race, ev, 'bird'); if (ev.type === 'bird') ev.title = 'birds2'; } else ev.title = null;
+    ev.title = null;
+    if (ev.again) { ev.again = false; begin(race, ev, 'bird'); if (ev.type === 'bird') ev.title = 'birds2'; }
   }
 }
 
 // What rain does to a worm this step: carries it along, and a worm held against the wall by the water
 // is, every so often, washed clean over it. Returns whether that happened.
 export function wash(race, w, dt) {
-  if (race.weather.type !== 'rain' || !w.wash || w.mut[GENE.gills] || w.brolly > 0) return false; // (gills: it's at home in the wet)
+  if (race.weather.type !== 'rain' || !w.wash || w.finished || w.mut[GENE.gills] || w.brolly > 0) return false; // (gills: it's at home in the wet)
   w.x += w.wash.x * dt; w.z += w.wash.z * dt;
   const loc = locate(race.track, w.x, w.z, w.hint), out = (w.wash.x * loc.tz - w.wash.z * loc.tx) * Math.sign(loc.lat);
   return Math.abs(loc.lat) > race.track.hw + 0.3 && out > 1 && race.rng() < 0.9 * dt;

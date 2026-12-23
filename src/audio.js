@@ -8,7 +8,7 @@ export function unlock() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.3, ctx.sampleRate);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     sfxGain = ctx.createGain(); sfxGain.connect(ctx.destination);
@@ -58,7 +58,7 @@ export const finishJingle = () => [523, 659, 784, 1047, 784, 1047].forEach((f, i
 function burst(freq, dur, vol, type = 'lowpass') {
   if (!ctx) return;
   const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-  s.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
+  s.buffer = noiseBuf; s.loop = true; f.type = type; f.frequency.value = freq; // (looped: some of these outlast the recording)
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   s.connect(f).connect(g).connect(sfxGain); s.start(t); s.stop(t + dur + 0.02);
 }
@@ -69,6 +69,8 @@ export const fallWhistle = (vol = 0.1) => tone('sine', 900, 120, 0.9, vol);
 export const hurt = (vol = 0.12) => tone('square', 700 + Math.random() * 300, 380, 0.13, vol);
 export const stomp = (vol = 0.3) => { burst(220, 0.45, vol); tone('sine', 90, 35, 0.4, vol); };
 export const squash = () => tone('sawtooth', 500, 60, 0.35, 0.16);
+// The frog's tongue: a wet slap, and a slurp.
+export const slurp = (vol = 0.14) => { burst(1600, 0.08, vol); tone('sine', 240, 980, 0.28, vol * 0.8, 0.05); };
 export const caw = () => [0, 0.22].forEach((w) => tone('sawtooth', 1100, 620, 0.16, 0.12, w));
 export const gulp = () => { tone('sine', 260, 90, 0.25, 0.2); tone('sine', 180, 320, 0.15, 0.15, 0.28); };
 export const eventSting = (kind) => ({ rain: [392, 330, 262], heat: [523, 554, 587], bird: [880, 660, 880], stomp: [196, 147, 98], moon: [220, 208, 147, 139],

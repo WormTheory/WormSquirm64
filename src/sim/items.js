@@ -25,9 +25,11 @@ export function makeItems(track) {
 }
 
 // A worm in a bubble is spared the next bad thing, and the bubble bursts. Returns whether that happened.
+// (It's spared for a moment after, too: whatever burst it is usually still touching the worm.)
 export function popped(race, w) {
+  if (w.spared > 0) return true;
   if (!(w.shield > 0)) return false;
-  w.shield = 0;
+  w.shield = 0; w.spared = 1.2;
   race.events.push({ type: 'pop', idx: w.idx });
   return true;
 }
@@ -39,6 +41,13 @@ export function stun(race, w, secs) {
   w.stun = Math.max(w.stun, secs); w.spasm = null; w.queued = null;
   race.events.push({ type: 'hit', idx: w.idx });
   return true;
+}
+
+// Two worms change places, lap and all. (Whatever was carrying either of them somewhere else lets go.)
+export function swapPlaces(race, a, b) {
+  for (const k of ['x', 'z', 's', 'hint', 'prog', 'lap', 'undone']) { const t = a[k]; a[k] = b[k]; b[k] = t; }
+  for (const w of [a, b]) Object.assign(w, { spasm: null, queued: null, slide: null, tow: null, spring: null, spin: null, lift: 0 });
+  race.events.push({ type: 'swap', idx: a.idx, other: b.idx });
 }
 
 // How likely each item is, for a worm r of the way down the order (0: leading, 1: last).
@@ -82,9 +91,8 @@ export function give(race, w, forced) {
   else if (item === 7) ents.push({ type: 'glue', x: w.x - here.tx * 2.4, z: w.z - here.tz * 2.4, vx: 0, vz: 0, owner: w.idx, grace: 1.5, life: 18 });
   else if (item === 8) {
     // Switcheroo: it and the worm in front change places, lap and all.
-    for (const k of ['x', 'z', 's', 'hint', 'prog', 'lap']) { const t = w[k]; w[k] = front[k]; front[k] = t; }
-    w.spasm = null; front.spasm = null; w.star = Math.max(w.star, 0.4); front.star = Math.max(front.star, 0.4); // (a moment's sparkle on both)
-    race.events.push({ type: 'swap', idx: w.idx, other: front.idx });
+    swapPlaces(race, w, front);
+    w.star = Math.max(w.star, 0.4); front.star = Math.max(front.star, 0.4); // (a moment's sparkle on both)
   } else if (item === 12) ents.push({ type: 'compost', x: w.x - here.tx * 2.6, z: w.z - here.tz * 2.6, vx: 0, vz: 0, owner: w.idx, grace: 1.5, life: 15 });   // a compost heap: in the way
   else if (item === 13) { const p = pointAt(race.track, here.s + 8, here.lat * 0.5); ents.push({ type: 'salt', x: p.x, z: p.z, vx: 0, vz: 0, owner: w.idx, grace: 2, life: 12, hit: {} }); } // salt, thrown ahead
   else if (item === 14) {
@@ -138,9 +146,10 @@ export function stepItems(race, dt) {
     if (w.tow) { w.tow.t += dt / 0.55; const u = Math.min(1, w.tow.t), e = u * u * (3 - 2 * u); w.x = w.tow.x0 + (w.tow.x1 - w.tow.x0) * e; w.z = w.tow.z0 + (w.tow.z1 - w.tow.z0) * e; w.spasm = null; if (u >= 1) w.tow = null; }
     // Sprayed sideways by a hose.
     if (w.hosed) { const l = locate(tr, w.x, w.z, w.hint); w.x += l.tz * w.hosed.side * 4.5 * dt; w.z -= l.tx * w.hosed.side * 4.5 * dt; if ((w.hosed.t -= dt) <= 0) w.hosed = null; }
-    // A magnet's boxes arriving; an egg hatching (into anything but another egg).
-    if (w.magnet && (w.magnet.t -= dt) <= 0) { let k = 17; while (k === 17 || k === 26) k = Math.floor(rng() * ITEMS.length); give(race, w, k); w.magnet = --w.magnet.n > 0 ? { n: w.magnet.n, t: 0.7 } : null; }
-    if (w.egg > 0 && (w.egg -= dt) <= 0) { let k = 26; while (k === 26 || k === 17) k = Math.floor(rng() * ITEMS.length); w.egg = 0; give(race, w, k); }
+    // A magnet's boxes arriving; an egg hatching (into anything but another egg). Both wait for a worm that's off the road.
+    const away = w.fall > 0 || w.lift > 0;
+    if (w.magnet && !away && (w.magnet.t -= dt) <= 0) { let k = 17; while (k === 17 || k === 26) k = Math.floor(rng() * ITEMS.length); give(race, w, k); w.magnet = --w.magnet.n > 0 ? { n: w.magnet.n, t: 0.7 } : null; }
+    if (w.egg > 0 && !away && (w.egg -= dt) <= 0) { let k = 26; while (k === 26 || k === 17) k = Math.floor(rng() * ITEMS.length); w.egg = 0; give(race, w, k); }
     // Hiccups: a jolt every second or so.
     if (w.hic > 0) { const was = Math.floor(w.hic); w.hic -= dt; if (Math.floor(w.hic) !== was && !(w.stun > 0) && !(w.fall > 0)) { w.stun = 0.3; w.spasm = null; race.events.push({ type: 'hic', idx: w.idx }); } }
     // Hot sauce: it lunges whether it's told to or not. (The rest is in how a worm moves.)
@@ -158,7 +167,7 @@ export function stepItems(race, dt) {
     }
     if (e.type === 'salt') {
       // Salt: whoever crosses it writhes on the spot (once every few seconds each, so it can be got off).
-      for (const w of live) { if ((w.idx === e.owner && e.grace > 0) || w.star > 0 || (w.x - e.x) ** 2 + (w.z - e.z) ** 2 > 4.4 || race.clock < (e.hit[w.idx] || 0)) continue; if (stun(race, w, 2)) e.hit[w.idx] = race.clock + 5; }
+      for (const w of live) { if ((w.idx === e.owner && e.grace > 0) || w.star > 0 || (w.x - e.x) ** 2 + (w.z - e.z) ** 2 > 4.4 || race.clock < (e.hit[w.idx] || 0)) continue; stun(race, w, 2); e.hit[w.idx] = race.clock + 5; }
       if (dead) ents.splice(i, 1);
       continue;
     }
@@ -197,7 +206,8 @@ export function stepItems(race, dt) {
       else if (t && !t.out && Math.hypot(t.x - e.x, t.z - e.z) < 9) { ax = t.x; az = t.z; } else { const p = pointAt(tr, loc.s + 5, 0); ax = p.x; az = p.z; }
       const d = Math.hypot(ax - e.x, az - e.z) || 1;
       e.x += ((ax - e.x) / d) * speed * dt; e.z += ((az - e.z) / d) * speed * dt;
-      if (!t || t.out || t.finished) dead = true;
+      // (A mole with nobody to go for gives up. A homing pebble just runs on up the road until its time is up.)
+      if (!t || t.out || t.finished) { if (e.type === 'mole') dead = true; else e.target = -1; }
     }
     if (!dead) {
       for (const w of live) {

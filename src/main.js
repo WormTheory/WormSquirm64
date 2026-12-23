@@ -1,7 +1,7 @@
 // Ties it together: the picture (one part of the screen per player), the race at a fixed
 // 60 steps a second, each player's camera, and the run of screens around a race.
 import * as THREE from '../vendor/three.module.min.js';
-import { Race, STEP } from './sim/race.js';
+import { Race, STEP, forwards, bodyOf } from './sim/race.js';
 import { TRACKS, CUPS, POINTS, pointAt, centreNear, locate } from './sim/track.js';
 import { ACTIONS, speedOf } from './sim/worm.js';
 import { CHARS, PICKABLE, X_CHAR, charOf, hex } from './characters.js';
@@ -13,13 +13,14 @@ import { PlayerHud, HudLayer, CSS as HUD_CSS, ORD, fmtTime, FRACTION } from './h
 import { Menus, CSS as MENU_CSS } from './menus.js';
 import { Online, CSS as ONLINE_CSS } from './online.js';
 import { MirrorRace, snapshot } from './net/mirror.js';
+import { LOBBY } from './net/room.js';
 import { makePortraits } from './portraits.js';
 import { DomPainter } from './dompaint.js';
 import { Ceremony } from './ceremony.js';
 import { settings, allowedEvents, autoMode } from './settings.js';
 import { playSong, songSpeed, songShift, songLevel, raceSong } from './music.js';
 import { begin as beginEvent } from './sim/events.js';
-import { GENE, allGenes } from './sim/genes.js';
+import { GENE, allGenes, addGene } from './sim/genes.js';
 import { give as giveItem } from './sim/items.js';
 import * as sfx from './audio.js';
 
@@ -84,9 +85,9 @@ let ceremony = null; // the medal ceremony at the end of a cup, while it's on
 // been given, a scarlet letter. A worm is known by its number, with a 'b' and the piece's own name on the end for a
 // piece that a cut made. pieces: those names, for each worm that's been cut; cuts: how many times each piece has been.
 const keyOf = (w) => w.char + (w.pid ? 'b' + w.pid : '');
-let carry = { eaten: new Set(), pieces: {}, cuts: {}, scarlet: new Set(), plaster: {}, chains: [], wormx: false, mut: {}, chicks: 3, glam: new Set(), fused: {}, weds: [], money: {} };
-const resetCarry = () => { carry = { eaten: new Set(), pieces: {}, cuts: {}, scarlet: new Set(), plaster: {}, chains: [], wormx: false, mut: {}, chicks: 3, glam: new Set(), fused: {}, weds: [], money: {} }; nest = null; };
-const resetCarryKeepNest = () => { const n = nest; resetCarry(); nest = n; };
+const nothing = () => ({ eaten: new Set(), pieces: {}, cuts: {}, scarlet: new Set(), plaster: {}, chains: [], wormx: false, mut: {}, chicks: 3, glam: new Set(), fused: {}, weds: [], money: {} });
+let carry = nothing();
+const resetCarry = () => { carry = nothing(); if (nest) { disposeWorld(nest.scene); nest = null; } };
 // A plain list of racers [{char, human}], with all that put on: the pieces cut off worms are added on the end.
 const notePiece = (w) => { if (w.pid) { const l = carry.pieces[w.char] || (carry.pieces[w.char] = []); if (!l.includes(w.pid)) l.push(w.pid); } };
 function dress(base) {
@@ -96,7 +97,9 @@ function dress(base) {
   for (const r of out) { const k = keyOf(r); if (r.pid) r.human = false; r.mut = allGenes(carry.mut[k]); if (!r.mut.some((n) => n)) delete r.mut; r.cuts = carry.cuts[k] || 0; // (a piece cut off a worm, or an evil clone, is nobody's to drive)
  r.half = r.cuts > 0; r.second = !!r.pid; r.out = carry.eaten.has(k); r.money = carry.money[k] || 0; r.scarlet = carry.scarlet.has(k); r.plaster = carry.plaster[k] || 0; r.chains = []; r.glam = carry.glam.has(k); }
   // (A worm that's been fused into another stays in it; and the married stay married.)
-  out.forEach((r) => { const into = carry.fused[keyOf(r)], at = into === undefined ? -1 : out.findIndex((q) => keyOf(q) === into); if (at >= 0) { r.fusedTo = at; r.out = true; r.human = false; } });
+  out.forEach((r) => { const into = carry.fused[keyOf(r)], at = into === undefined ? -1 : out.findIndex((q) => keyOf(q) === into); if (at >= 0) { r.fusedTo = at; r.out = true; } });
+  // (Whoever was driving it drives the worm it's in, and that may itself be in a third.)
+  for (const r of out) if (r.fusedTo >= 0 && r.human) { let q = r; for (let k = 0; k < out.length && q.fusedTo >= 0; k++) q = out[q.fusedTo]; r.human = false; q.human = true; }
   for (const [ka, kb] of carry.weds) { const a = out.findIndex((r) => keyOf(r) === ka), b = out.findIndex((r) => keyOf(r) === kb); if (a >= 0 && b >= 0) { out[a].wed = b; out[b].wed = a; } }
   // (An unstable worm: each race one of its other mutations turns into a different one.)
   for (const r of out) {
@@ -106,7 +109,7 @@ function dress(base) {
     const from = has[Math.floor(Math.random() * has.length)];
     let to = from;
     while (to === from || to === GENE.unstable) to = Math.floor(Math.random() * r.mut.length);
-    r.mut[from]--; r.mut[to] = (r.mut[to] || 0) + 1;
+    addGene(r.mut, from, -1); addGene(r.mut, to);
     carry.mut[keyOf(r)] = r.mut.slice();
   }
   // (Chains: each end is told the other's place in the list.)
@@ -136,7 +139,7 @@ const MOON_LOOK = 3.2, moonPos = new THREE.Vector3(); // seconds a camera spends
 // mirror: true for a guest, whose race only shows what the host sends.
 function setupRace(trackIdx, racers, locals, mirror) {
   if (G) { disposeWorld(G.scene); G.players.forEach((p) => p.hud.remove()); }
-  const race = mirror ? new MirrorRace({ trackDef: TRACKS[trackIdx], racers })
+  const race = mirror ? new MirrorRace({ trackDef: TRACKS[trackIdx], racers, chicks: carry.chicks })
     : new Race({ trackDef: TRACKS[trackIdx], seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, racers, events: !!settings.events && locals.length > 0, eventFreq: settings.eventFreq || 5, eventKinds: allowedEvents(), chicks: carry.chicks });
   const scene = buildWorld(race.track);
   const views = race.worms.map((w) => { const v = new WormView(charOf(w), scene); v.reset(w); return v; });
@@ -191,7 +194,9 @@ function startSession(s) {
 }
 // Track select reached from a results screen keeps the same session; otherwise the menus start a new one.
 function menuRace(s) {
-  if (!(session && phase === 'after')) return startSession(s);
+  const again = s.again;
+  s.again = false;
+  if (!(again && session && phase === 'after')) return startSession(s);
   session.humans = s.players.map((p) => ({ devs: [...p.devs], char: p.char }));
   startRace(s.track);
 }
@@ -209,13 +214,15 @@ function startRace(trackIdx) {
 // ---- online ----
 const online = new Online(menus, inputs, TRACKS, {
   phase: () => phase,
-  dress,
+  dress, starting: () => ({ chicks: carry.chicks }),
   // The host has started a race (on the host, this is its own start).
   start(room, msg) {
     sfx.unlock();
     net = { room, msg }; session = null;
     // (A guest learns what's stuck to whom from the host's list.)
-    resetCarryKeepNest();
+    carry = nothing(); // (the nest stays as it was)
+    if (msg.chicks >= 0 && msg.chicks < 3) carry.chicks = msg.chicks | 0;
+    msg.racers.forEach((r, i) => { if (r.wed > i && msg.racers[r.wed]) carry.weds.push([keyOf(r), keyOf(msg.racers[r.wed])]); });
     msg.racers.forEach((r, i) => { for (const m of r.chains || []) if (m > i && msg.racers[m]) carry.chains.push([keyOf(r), keyOf(msg.racers[m])]); });
     for (const r of msg.racers) { const k = keyOf(r); if (r.out && !(r.fusedTo >= 0)) carry.eaten.add(k); if (r.fusedTo >= 0 && msg.racers[r.fusedTo]) carry.fused[k] = keyOf(msg.racers[r.fusedTo]); if (r.glam) carry.glam.add(k); carry.cuts[k] = r.cuts || 0; if (r.mut) carry.mut[k] = r.mut.slice(); notePiece(r); if (r.scarlet) carry.scarlet.add(k); carry.plaster[k] = +r.plaster || 0; if (r.char === X_CHAR) carry.wormx = true; carry.money[k] = r.money || 0; }
     const locals = [];
@@ -230,7 +237,8 @@ const online = new Online(menus, inputs, TRACKS, {
   input(peer, p) {
     if (!net || !net.room.isHost) return;
     net.msg.seats.forEach((s, k) => {
-      const e = s.peer === peer && p[s.local], idx = net.msg.seatIdx[k];
+      // (Whatever worm theirs is part of by now.)
+      const e = s.peer === peer && p[s.local], idx = bodyOf(G.race, net.msg.seatIdx[k]);
       if (!Array.isArray(e)) return;
       if (Number.isFinite(e[0])) G.race.setAim(idx, e[0]);
       if (Array.isArray(e[1])) for (const a of e[1].slice(0, 8)) if (ACTIONS[a]) G.race.press(idx, ACTIONS[a]);
@@ -239,7 +247,10 @@ const online = new Online(menus, inputs, TRACKS, {
   // Host: a guest went away. The computer takes over their worms.
   peerLeft(peer) {
     if (!net || !net.room.isHost || !G.race.toAi) return;
-    net.msg.seats.forEach((s, k) => { if (s.peer === peer) G.race.toAi(net.msg.seatIdx[k]); });
+    // (Unless somebody still here is driving the same worm, two of them having been fused.)
+    const { seats, seatIdx } = net.msg, body = (k) => bodyOf(G.race, seatIdx[k]);
+    for (const s of seats) if (s.peer === peer) s.gone = true;
+    seats.forEach((s, k) => { if (s.peer === peer && !seats.some((o, j) => !o.gone && body(j) === body(k))) G.race.toAi(body(k)); });
   },
   ended() { backdrop(); },
 });
@@ -266,7 +277,7 @@ function showResults() {
   const place = (w, i) => (w.out || draw ? 0 : POINTS[i] || 0), earned = {};
   race.order.forEach((w, i) => { earned[w.idx] = place(w, i); });
   // (A worm that's part of another gets what that one gets; a married couple put theirs together and halve it.)
-  for (const w of race.worms) if (w.fusedTo >= 0) earned[w.idx] = earned[w.fusedTo] || 0;
+  for (const w of race.worms) if (w.fusedTo >= 0) earned[w.idx] = earned[bodyOf(race, w.idx)] || 0;
   for (const w of race.worms) if (w.wed > w.idx && race.worms[w.wed]) { const half = (earned[w.idx] + earned[w.wed]) / 2; earned[w.idx] = half; earned[w.wed] = half; }
   const pts = (w) => earned[w.idx];
   if (gp) race.order.forEach((w) => { session.points[pk(w)] = (session.points[pk(w)] || 0) + pts(w); });
@@ -274,7 +285,7 @@ function showResults() {
   const cash = (w) => (w.money ? ' <b class="money">&#36;' + w.money.toFixed(2) + '</b>' : '');
   const dot = (w) => `<i class="dot" style="background:${hex(charOf(w).color)}"></i> ${w.scarlet ? '<b class="scarlet">A</b> ' : ''}${w.cuts > 1 ? FRACTION[w.cuts] + ' of ' : w.half ? (w.second ? 'Back of ' : 'Front of ') : ''}${charOf(w).name}${cash(w)}`;
   const rows = race.order.map((w, i) => `<tr class="${mine.has(w.idx) ? 'me' : ''}"><td>${w.out || draw ? '' : i + 1 + ORD[i]}</td><td>${dot(w)}</td>
-    <td>${w.fusedTo >= 0 ? 'part of ' + charOf(race.worms[w.fusedTo]).name : w.out ? 'eaten by a bird' : w.finished ? fmtTime(w.finishTime) : 'still squirming'}</td>${gp ? `<td>+${+pts(w).toFixed(2)}</td><td>${score(w)}</td>` : ''}</tr>`).join('');
+    <td>${w.fusedTo >= 0 ? 'part of ' + charOf(race.worms[bodyOf(race, w.idx)]).name : w.out ? 'eaten by a bird' : w.finished ? fmtTime(w.finishTime) : 'still squirming'}</td>${gp ? `<td>+${+pts(w).toFixed(2)}</td><td>${score(w)}</td>` : ''}</tr>`).join('');
   const html = `<div class="head">${draw ? 'DRAW' : TRACKS[G.trackIdx].name.toUpperCase()}</div>${draw ? '<div class="help">Everybody playing was eaten.</div>' : ''}<table class="t">${rows}</table>`;
   playSong('results');
   if (net) {
@@ -283,19 +294,19 @@ function showResults() {
     else menus.dialog(html + '<div class="help">Waiting for the host.</div>', [{ label: 'LEAVE GAME', fn: () => online.leave() }]);
   } else if (!gp) {
     menus.dialog(html, [{ label: 'RACE AGAIN', fn: () => startRace(G.trackIdx) },
-      { label: 'CHANGE TRACK', fn: () => { menus.session.track = G.trackIdx; menus.trackSel(); } }, { label: 'QUIT', fn: toTitle }]);
+      { label: 'CHANGE TRACK', fn: () => { menus.session.track = G.trackIdx; menus.session.again = true; menus.trackSel(); } }, { label: 'QUIT', fn: toTitle }]);
   } else if (session.round < session.cup.tracks.length - 1 && !draw) { // (a draw ends the cup: there's nobody left to race the rest)
     menus.dialog(html, [{ label: 'NEXT RACE', fn: () => { session.round++; startRace(session.cup.tracks[session.round]); } }, { label: 'QUIT', fn: toTitle }]);
   } else {
     menus.dialog(html, [{ label: 'MEDAL CEREMONY', fn: () => {
       // (One line for each worm, and each piece of a cut worm is a worm.)
-      const whole = race.worms.map((w) => ({ ...w, gone: w.out }));
+      const whole = race.worms.map((w) => ({ ...w, gone: w.out && !(w.fusedTo >= 0) })); // (gone: eaten. One that's part of another isn't)
       const final = whole.sort((a, b) => score(b) - score(a));
       // First the top three get their medals and say their piece; then the table.
       const table = () => menus.dialog(`<div class="head">${session.cup.name.toUpperCase()}</div><table class="t">${final.map((w, i) =>
         `<tr class="${mine.has(w.idx) ? 'me' : ''}"><td>${i + 1}${ORD[i]}</td><td>${dot(w)}</td><td>${score(w)} pts${w.gone ? ' (eaten)' : ''}</td></tr>`).join('')}</table>`,
       [{ label: 'MAIN MENU', fn: toTitle }]);
-      const top = final.slice(0, 3).map((f) => ({ w: race.worms[f.idx], gone: f.gone && !(f.fusedTo >= 0), chained: f.chains.length > 0, money: f.money, scarlet: f.scarlet }));
+      const top = final.slice(0, 3).map((f) => ({ w: race.worms[f.idx], gone: f.gone, chained: f.chains.length > 0, money: f.money, scarlet: f.scarlet }));
       menus.hide();
       phase = 'ceremony';
       ceremony = new Ceremony({ scene: G.scene, race, views: G.views, top, layer: hudLayer, cup: session.cup.name, done: () => { phase = 'after-ceremony'; table(); } });
@@ -338,6 +349,7 @@ function react(e, mine) {
     case 'stomp': sfx.stomp(); break;
     case 'squash': sfx.squash(); break;
     case 'grab': sfx.caw(); break;
+    case 'tongue': sfx.slurp(me ? 0.16 : 0.07); break;
     case 'event':
       sfx.eventSting(e.kind);
       if (e.kind === 'moon') G.players.forEach((p) => { p.moonT = MOON_LOOK; }); // every camera glances up at it
@@ -414,7 +426,7 @@ function direct(e) {
     case 'nested': focus(e.idx, 3, 7); break;
     case 'eaten': focus(e.idx, 3, 7, true); break;                    // stay for the whole feeding at the nest
     case 'finish': focus(e.idx, 2, 3.5); break;
-    case 'squash': case 'twirl': case 'hailhit': case 'monkeygrab': focus(e.idx, 1, 3); break;
+    case 'squash': case 'twirl': case 'hailhit': case 'monkeygrab': case 'tongue': focus(e.idx, 1, 3); break;
     default:
   }
 }
@@ -426,6 +438,7 @@ function spectate(p, dt, live) {
     if (nav.dx && order.length) { const at = order.findIndex((w) => w.idx === p.me); p.me = order[(at + Math.sign(nav.dx) + order.length) % order.length].idx; p.auto = false; sfx.ui('move'); }
     if (nav.start && phase === 'race' && !menus.active) pause(true);
   }
+  p.me = bodyOf(race, p.me); // (a worm that's been fused into another is watched as that one)
   // (An eaten worm can be watched, at the nest. With no nest to show, as when it was eaten in an earlier race, on to someone else.)
   if (race.worms[p.me].out && !nest && order.length) p.me = order[0].idx;
   if (p.auto && race.state === 'racing') {
@@ -442,11 +455,11 @@ function spectate(p, dt, live) {
       // With nothing going on, back to whoever's in front (and off anyone who's finished).
       if (clockT > DIRECTOR.until && lead && (race.worms[p.me].finished || race.worms[p.me].out || DIRECTOR.prio > 0)) { p.me = lead.idx; DIRECTOR.prio = 0; }
       // Now and then, in a quiet moment, a look in on a worm the bird took.
-      const gone = race.worms.filter((w) => w.out);
+      const gone = race.worms.filter((w) => w.out && !(w.fusedTo >= 0));
       if (nest && gone.length && clockT > DIRECTOR.until && clockT > DIRECTOR.nestAt) { DIRECTOR.nestAt = clockT + 18 + Math.random() * 14; focus(gone[Math.floor(Math.random() * gone.length)].idx, 1, 4.5, true); }
     }
   }
-  const w = race.worms[p.me], l = locate(race.track, w.x, w.z, -1), fwd = Math.atan2(l.tx, l.tz);
+  const w = race.worms[p.me], fwd = forwards(race, locate(race.track, w.x, w.z, -1));
   let want = fwd;
   if (p.auto) {
     // Auto view still turns about its worm, but picks the side to stand on that gets the most other worms in the
@@ -494,7 +507,7 @@ function stepRace(dt, live, now) {
   for (const p of G.players) {
     if (p.spectator) { spectate(p, dt, live); continue; }
     // (A player whose worm has been fused into another drives that one now, with whoever else does.)
-    if (race.worms[p.me].fusedTo >= 0 && race.worms[race.worms[p.me].fusedTo]) p.me = race.worms[p.me].fusedTo;
+    p.me = bodyOf(race, p.me);
     const inp = inputs.play(p.devs, dt, p.drag);
     if (!live) continue;
     p.cam.yaw += inp.yaw;
@@ -502,7 +515,7 @@ function stepRace(dt, live, now) {
     if (autoMode()) {
       // Auto mode (a debug switch): the worm plays as well as it can by itself. It looks dead along the road and
       // presses a different button every frame, which is faster than counts and never tires a button out.
-      const w = race.worms[p.me], l = locate(race.track, w.x, w.z, -1), fwd = Math.atan2(l.tx, l.tz), off = Math.atan2(Math.sin(fwd - p.cam.yaw), Math.cos(fwd - p.cam.yaw));
+      const w = race.worms[p.me], fwd = forwards(race, locate(race.track, w.x, w.z, -1)), off = Math.atan2(Math.sin(fwd - p.cam.yaw), Math.cos(fwd - p.cam.yaw));
       p.cam.yaw += off * Math.min(1, dt * 5);
       race.setAim(p.me, fwd + (race.weather.type === 'dizzy' ? Math.PI : 0)); // (in a mix-up, looking backwards is right)
       if (race.state !== 'countdown' && !w.out) race.press(p.me, ACTIONS[(p.autoN = (p.autoN || 0) + 1) % ACTIONS.length]);
@@ -527,7 +540,7 @@ function stepRace(dt, live, now) {
       if (phase !== 'race') continue;
       const g = G;
       phase = 'after';
-      setTimeout(() => { if (phase === 'after' && G === g) showResults(); }, 1800);
+      setTimeout(() => { if (phase === 'after' && G === g && !(net && net.room.state.phase === 'lobby')) showResults(); }, 1800); // (unless the host has already gone back to the lobby)
     } else react(e, mine);
   }
   race.events.length = 0;
@@ -648,14 +661,15 @@ requestAnimationFrame(frame);
 // For the tests, and for poking at a race from the browser console.
 // quick(n, track) starts a VS race at once with n players on made-up devices.
 window.__ws = {
-  get race() { return G.race; }, get phase() { return phase; }, get G() { return G; }, get net() { return net; }, get nest() { return nest; }, get ceremony() { return ceremony; }, get session() { return session; }, give: (i, item) => giveItem(G.race, G.race.worms[i], item), speedOf, menus, inputs, online, settings,
+  get race() { return G.race; }, get phase() { return phase; }, get G() { return G; }, get net() { return net; }, get nest() { return nest; }, get ceremony() { return ceremony; }, get session() { return session; }, get memory() { return renderer.info.memory; }, lobby: LOBBY, give: (i, item) => giveItem(G.race, G.race.worms[i], item), speedOf, menus, inputs, online, settings,
   // event(kind, worm) starts a random event now (and, for the bird, says which worm it's after).
   event(kind, target) {
     const r = G.race;
     if (!r.rng) return;
     r.weather.type = 'none';
+    r.items.ents = r.items.ents.filter((e) => e.type !== 'decoy'); // (or a bird sent for would only take that)
     beginEvent(r, r.weather, kind, target);
-    if (kind === 'bird' && target !== undefined) r.weather.bird.target = target;
+    if (r.weather.bird && target !== undefined) r.weather.bird.target = target;
     if (['split', 'check', 'brand', 'clone', 'gene'].includes(kind) && target !== undefined) r.weather.visit = target;
     return r.weather.type;
   },

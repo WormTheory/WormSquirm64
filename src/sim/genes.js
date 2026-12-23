@@ -10,6 +10,8 @@ export const GENE_NAMES = ['LONG', 'SHORT', 'FAT', 'NARROW', 'LEGS', 'LEGS', 'LE
 export const GENE = Object.fromEntries(GENES.map((g, i) => [g, i]));
 export const MOST = 9; // the most of any one mutation a worm can have
 export const noGenes = () => GENES.map(() => 0);
+// Adds n of a mutation (or takes them away): never fewer than none, nor more than the most a worm can have.
+export const addGene = (m, g, n = 1) => { m[g] = Math.max(0, Math.min(MOST, (m[g] || 0) + n)); };
 // (A list made before there were so many kinds is made up to length.)
 export const allGenes = (m) => GENES.map((_, i) => (m && m[i]) || 0);
 
