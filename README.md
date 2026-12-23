@@ -69,78 +69,80 @@ versions of the game never play each other. `node tools/rulestest.mjs` checks th
 and runs every one of them, `node tools/deedstest.mjs` that each does what it's there to do, and `tools/gallery.cjs`
 photographs them all, to be looked at.
 
-## Items, events and music
+## Items, events and mutations
 
-- **Items** (`src/sim/items/`). Three rows of boxes sit across each track. A worm that touches one gets an item
-  and uses it that instant: a Wormshroom (faster for a few seconds), a Squirmana Peel (left behind), a Pebble
-  (thrown ahead, bounces off walls), a Homing Pebble (goes for the worm in front), a Squirm Star (faster, can't be
-  stopped, bowls others over), Lightning (shrinks and slows everyone else), a Mole (goes for the leader), a Glue Pot
-  (a puddle that slows whoever wades through), a Switcheroo (changes places with the worm in front) or a Spring
-  (one great bound up the road), a Bubble (spares it the next bad thing) or a Giant Grub (huge for a while, and it
-  flattens whoever it touches).
-  Worms at the back get the better ones.
-- **Random events** (`src/sim/events/`), switched on in the options: rain washes worms about and sometimes off
-  the road; a heatwave bakes them, slowing them and killing some; a bird takes one worm for good (for the rest of
-  a cup, or of an online room), and that player watches the nest from then on; a pair of legs walks across and
-  flattens whoever is underfoot for five to ten seconds. Under a blood moon one worm turns into a
-  were-wolf-worm and hunts the rest, biting them, until the curse lifts; the hand sticks a plaster on each victim.
-  A tornado comes down the road and whirls worms off to somewhere else; an earthquake tips them over; a frost
-  makes every lunge slide on; hail comes down on them, with a shadow to warn of each stone; and in a mix-up every
-  worm goes the opposite way to where it's looking.
-  The hand also pays calls on single worms: it cuts one in two with a kitchen knife (from then on there are two
-  smaller worms: the front is still its player's, the back is the computer's; the points and money it had are split
-  between them, and from then on each piece races and scores for itself; a half can be cut again into
-  quarters, and those into eighths), presents one with a check for
-  $30.00 (shown on the score screen, and it adds up), or brands one with a scarlet letter A (shown by its name).
-  It can chain two worms together, carrying them
-  to the same spot first if they're far apart: they can't get further apart than the chain allows, and must dance
-  side by side at the end. All of these last through a cup. A syringe can splice its genes (twice as likely as most events; the bird is half as likely and the two birds a quarter, and both, with the worm
-  whistle, get rarer as fewer worms are left;
-  see below), or take what's needed to grow an evil clone of it: a tank of green is lowered onto the road, drains,
-  and out breaks 'Evil' whoever, in the opposite colours, with the same mutations and none of the accessories, to race
-  for itself from then on. When a worm is cut in two, what it was wearing is shared between the pieces.
-  And once in a cup a masked stranger, Worm X, joins the race from behind
-  the leader, goes straight past, and stays for the rest of it. (A worm can be on several chains, so chain gangs form. A bird that takes a
-  chained worm takes everyone chained to it, and they're fed to the chicks in one go, and every bite from the were-wolf-worm adds another plaster.) And a monkey gathers up every worm, leader first, then throws the lot in
-  the air to land where they may.
-- **The hand.** A worm that falls off is lowered back onto the road by a giant hand, and one that bakes to death
-  has a jug of water poured over it. How often events come is a slider in the options.
-- **Wormbow Road** has no walls: a worm that goes over the edge falls and comes back in the middle of the road.
-- **Music** (`src/sound/music.js`) is made up by the game from a seed and a style for each track, so there are no sound files.
-  A song has an intro and then sections (A, A with more going on, B with new chords and a new tune, A again), played
-  by a lead, a second voice in harmony, a bass line, chord stabs, an arpeggio and a drum kit with fills. Each track has
-  its own band and feel. The last lap is faster and a semitone higher, and a player in the first three hears an extra
-  layer. Music and sound each have a volume slider in the options. `node tools/musiccheck.mjs` prints what each song
-  contains (`node tools/musiccheck.mjs race0` draws its tune too), since a test can't listen.
+There are 54 items, 84 random events and 66 mutations. Each is an entry in a table, with a line or two beside it saying what
+it does (see "Adding to it" above). This is how they fit together, and what there is.
 
-## Gene Splice
+### Items
 
-The hand injects one worm and it mutates; which mutation is settled when the event is chosen, and the screen says so
-in green terminal type ("> MUTATION DETECTED: LONG"). Mutations (`src/sim/genes/`) all stack, last through a cup,
-are copied to an evil clone and are kept by both pieces of a worm that's cut.
+Three rows of boxes sit across each track. A worm that touches one gets an item and uses it that instant. Worms at the back
+get the better ones, and one that would be no use just then doesn't come up.
 
-- **Long / Short**: a quarter longer or shorter. **Fat / Narrow**: a quarter fatter or thinner, the same length.
-- **Legs**, of three sorts (a spider's, a person's, a horse's): five per cent faster for each.
-- **Wings**: half as fast again through the air (off a spring, in a tornado). **Fin**: a quarter faster in the rain.
-- **Poisonous**: the chick that eats it dies. With all three chicks dead, the bird only drops a worm in the nest, and
-  it jumps back onto the road.
-- **Spikes**: a chick that eats it brings it straight back up, unharmed.
-- **Fur** and **Extra Head** are for show.
+| what it does | items |
+| --- | --- |
+| gets the worm along | Wormshroom, Spring, Shovel, Hot Sauce, Squirm Star, Jetpack, Pogo Stick, Wind-Up Key, Surfboard, Plunger, Dice, Cup of Tea, Portable Holes, Trampoline |
+| is left behind for the rest | Squirmana Peel, Banana Bunch, Glue Pot, Compost Heap, Salt Shaker, Decoy Worm, Whoopee Cushion |
+| goes after somebody | Pebble, Homing Pebble, Mole, Garden Hose, Worm Whistle, Boomerang, Bowling Ball |
+| happens to whoever's just in front | Switcheroo, Fishing Hook, Garden Shears, Rag Doll, Anchor |
+| happens to whoever's leading | Remote Control, Magnifying Glass |
+| happens to everyone else, or everyone near | Lightning, Hiccups, Karaoke Machine, Firework, Alarm Clock, Vacuum Cleaner, Hot Potato, Presents |
+| looks after the worm itself, or is a gamble | Bubble, Giant Grub, Leaf Umbrella, Mirror, Cardboard Box, Insurance, Mystery Pill, $1.50 |
+| is good for more items | Magnet, Mystery Egg, Pinata |
 
-`tools/genetest.cjs` checks the numbers and the nest, and takes a picture of every mutation.
+### Random events
 
-## The newer events, items and mutations
+They're switched on in the options, where a slider says how often they come. One is settled on a moment before it starts, along
+with whoever it's coming for, so that anyone only watching can be looking at the right worm.
 
-- **Events** (`src/sim/events/`): fog, wind, night, low gravity, a lawnmower that
-  splits what it runs over, a sprinkler, roadworks, a sinkhole that stays, and a spell of everyone going the other way
-  round (when it ends, each is put down where its progress says it is); a mole uprising, a chicken, an ant parade for whoever's last, a snail trailing glue, a frog with a long
-  tongue, two birds one after the other, and a pace worm nobody may pass; and more calls from the hand: a fisherman's
-  cast, a swap meet, a makeover, a tax audit, a knot, an adoption (a baby that trips other worms), a marriage (a chain,
-  and points shared), and two worms fused into one. `tools/eventtest.cjs` runs each of them.
-- **Items** (`src/sim/items/`): a compost heap, a salt shaker, a fishing hook, a leaf umbrella, a decoy worm, a magnet,
-  a garden hose, a worm whistle, a shovel, a banana bunch, hot sauce, a mirror, hiccups, $1.50 and a mystery egg.
-  `tools/itemtest.cjs` uses every item.
-- **Mutations** (`src/sim/genes/`): twenty more, from gills to photosynthesis; the list in that file says what each does.
+| file in `src/sim/events/` | events |
+| --- | --- |
+| `sky.js`: weather, and what comes down | Rain, Heatwave, Tornado, Frost, Hail, Fog, Night, Low Gravity, Wind, Thunderstorm, Meteor, Raining Hats, Balloons, Disco, Four Seasons |
+| `hand.js`: the giant hand calls on one worm | Split, Check for $30.00, Scarlet Letter, Evil Clone, Gene Splice, Fisherman, Swap Meet, Makeover, Tax Audit, Knot, Adoption, Fused, Shell Game, Crossed Wires, Arrest, Claw Machine, Metamorphosis, Bath Time, Hat Trick |
+| `pairs.js`: or on two | Chain, Marriage, Divorce |
+| `beasts.js`: animals | Bird, Two Birds, Monkey Madness, Mole Uprising, Chicken, Ant Parade, Snail, Frog, Cat's Paw, Shark, Fetch, Bees |
+| `road.js`: the road itself | Earthquake, Lawnmower, Sprinkler, Roadworks, Sinkhole, Reverse, Snowball, Red Light, Level Crossing, Conveyor Belts, Snakes and Ladders, Toll Booth, Plughole, Spilled Cash |
+| `strangers.js`: people passing through | Feet, Blood Moon, Worm X, Pace Worm, Flying Saucer, Seance, Clown Car, Worm Bus, Coronation, On Strike |
+| `picture.js`: the game itself | Mix-Up, Identity Crisis, One-Armed Bandit, Rubber Banding, Rewind, Fast Forward, Upside Down, Commercial Break, Budget Cuts, Cartridge Tilt, Helpful Tip |
+
+All of them are equally likely but these: Gene Splice comes up about every other race, and the bird half as often as the rest
+(two birds a quarter). The bird, and whatever else brings it, gets rarer as fewer worms are left.
+
+Some of it lasts through a cup (`src/sim/carry.js`):
+
+- A worm the **bird** takes is gone for good, and its player watches the nest from then on. (For the rest of an online room, too.)
+- A worm that's **split** is two smaller worms: the front is still its player's, the back is the computer's. The points and money
+  it had, and whatever it was wearing, are shared between them, and from then on each piece races and scores for itself. A half
+  can be cut again into quarters, and those into eighths.
+- Worms on a **chain** can't get further apart than it allows, and dance side by side at the end. A worm can be on several, so
+  chain gangs form; a bird that takes one of them takes the lot. A **marriage** is a chain, and shares the points as well.
+- An **evil clone** has the same mutations, the opposite colours and none of the accessories. **Worm X** turns up once in a cup, from
+  behind the leader, and stays for the rest of it.
+- **Mutations**, money, the scarlet letter and every plaster stay on.
+
+A worm that falls off is lowered back onto the road by the hand, and one that bakes to death has a jug of water poured over it.
+**Wormbow Road** has no walls: a worm that goes over the edge falls, and comes back in the middle of the road.
+
+### Mutations
+
+Gene Splice injects one worm and it mutates; which mutation is settled when the event is chosen, and the screen says so in green
+terminal type ("> MUTATION DETECTED: LONG"). A mystery pill, a cocoon or a radioactive worm will do it as well. Mutations
+(`src/sim/genes/`) all stack, are copied to an evil clone, and are kept by both pieces of a worm that's cut.
+
+- **The shape of it:** Long, Short, Fat, Narrow (a quarter either way), Square, Giraffe, Back to Front, Extra Head, Fur, Eyes, Tiny Arms, Glow.
+- **How it moves:** three sorts of Legs, Hooves, Wings, Fin, Gills, Springy, Sticky, Wheels, Accordion, Propeller, Helium, Lead, Gas, Sleepy, Photosynthesis, Candle, Lantern.
+- **What it does to the others:** Tail Stinger, Antlers, Tentacles, Loud, Electric, Stink, Puffer, Vampire, Radioactive, Light Fingers, Boxing Gloves, Peacock, Frosty, Golden, Mushrooms, Moustache, Trunk.
+- **What the others can't do to it:** Shell, Thick Skin, Rubber, Regeneration, Camouflage, Invisible, Third Eye, Mirror Scales, Detachable Tail, Jelly, Big Brain, and (as far as the bird's concerned) Poisonous, Spikes and Beak.
+- **More trouble than they're worth:** Glass, Magnetic, Unstable. **And** a Parrot, who says every item again.
+
+## Music
+
+It's made up by the game from a seed and a style for each track (`src/sound/music.js`), so there are no sound files. A song has
+an intro and then sections (A, A with more going on, B with new chords and a new tune, A again), played by a lead, a second
+voice in harmony, a bass line, chord stabs, an arpeggio and a drum kit with fills. Each track has its own band and feel. The last
+lap is faster and a semitone higher, and a player in the first three hears an extra layer. Music and sound each have a volume
+slider in the options. `node tools/musiccheck.mjs` prints what each song contains (`node tools/musiccheck.mjs race0` draws
+its tune too), since a test can't listen.
 
 ## The medal ceremony
 

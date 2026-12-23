@@ -47,7 +47,7 @@ export default [
     send: (ev) => (ev.clone ? [ev.clone.x, ev.clone.z] : []), show(ev, [x, z]) { ev.clone = x === undefined ? null : { x, z }; } },
 
   // A syringe of something that gives the worm a mutation. (It runs on a while after the needle, for the screen to say which.)
-  { key: 'gene', name: 'GENE SPLICE', banner: 'GENE SPLICE!', odds: 2, visit: true,
+  { key: 'gene', name: 'GENE SPLICE', banner: 'GENE SPLICE!', odds: 9.5, visit: true,
     begin(race, ev) { ev.gene = anyGene(race.rng); ev.len = 5.8; },
     deed(race, ev, w) { addGene(w.mut, ev.gene); hurt(race, w, 'jab'); race.events.push({ type: 'mutation', idx: w.idx, gene: ev.gene }); },
     missed(ev) { ev.gene = -1; },
