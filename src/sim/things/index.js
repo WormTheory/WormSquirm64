@@ -2,11 +2,17 @@
 // race.things holds them all (acts.js, leave, puts them there), and what each sort does is in list.js.
 import LIST from './list.js';
 import { GENE } from '../genes/index.js';
-import { locate } from '../track.js';
+import { locate, pointAt } from '../track.js';
 import { onRoad, did } from '../acts.js';
 
 export const THINGS = LIST.map((d) => d.key);
 export const THING = Object.fromEntries(LIST.map((d) => [d.key, d]));
+
+// Puts something back inside the walls (a metre outside the road's edges, where the kerbs end) if it's gone over them, or through them.
+function keepIn({ track }, t, wide = 0.6) {
+  const lim = track.hw + 1 - wide, l = locate(track, t.x, t.z, -1);
+  if (Math.abs(l.lat) > lim) { const p = pointAt(track, l.s, Math.sign(l.lat) * lim); t.x = p.x; t.z = p.z; }
+}
 
 export function stepThings(race, dt) {
   const list = race.things, live = race.worms.filter(onRoad);
@@ -15,6 +21,8 @@ export function stepThings(race, dt) {
     if (!def) continue;
     t.life -= dt; t.grace -= dt;
     let gone = !!def.step && def.step(race, t, dt, live) === true;
+    // (Anything can be dropped too near the edge, or past it; and what lies flat can be sent skidding there.)
+    if (!t.kept || (def.low && (t.vx || t.vz))) { t.kept = true; keepIn(race, t, def.wide); }
     if (!gone && def.touch) for (const w of live) {
       // (Whoever left it there has a moment to get clear of it.)
       if ((w.idx === t.owner && t.grace > 0) || (def.touches && !def.touches(t, w)) || (def.ghostly && w.star > 0) || !onRoad(w)) continue;

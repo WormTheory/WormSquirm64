@@ -7,20 +7,20 @@
 //   ghostly                  true if a starred worm goes through it untouched
 //   thrown                   true if it was sent at someone, so a mirror sends it back
 //   low                      true if it lies flat, so a worm that floats goes over it
-//   wide                     how far it goes from its middle, if that's more than 0.6 m: it's kept that far inside the walls
+//   wide                     how far it goes from its middle, if that's more than 0.6 m: it's kept that far inside the walls (index.js)
 //   loose                    true if it can be swept aside (and light: true if it can be picked up and thrown)
 //   bag                      true if it goes up a vacuum cleaner and into the bag (and prize: true if it's something a worm would rather keep)
 //   n(t)                     the one number a picture of it needs besides where it is (how wide it is, or whose)
 // What each looks like is in looks/things/.
 import { locate, pointAt } from '../track.js';
 import { GENE } from '../genes/index.js';
-import { stun, drop, near, wear, popped, shove, shifted, along, ride, fly, leave, keepIn, onRoad, onward, whereabouts, cutWorm, canCut, did, gadget } from '../acts.js';
+import { stun, drop, near, wear, popped, shove, shifted, along, ride, fly, leave, onRoad, onward, whereabouts, cutWorm, canCut, did, gadget } from '../acts.js';
 
 const trip = (secs) => (race, t, w) => { stun(race, w, secs); return true; };
 // Whether this thing can do its worst to this worm now. (Once it has, it can't again for so many seconds, so it can be got off.)
 const again = (race, t, w, secs) => { const hit = t.hit || (t.hit = {}); if (race.clock < (hit[w.idx] || 0)) return false; hit[w.idx] = race.clock + secs; return true; };
 // Something flung along the road: it skids to a stop.
-const skid = (race, t, dt) => { if (Math.hypot(t.vx, t.vz) < 0.1) return; const k = Math.exp(-1.6 * dt); t.x += t.vx * dt; t.z += t.vz * dt; t.vx *= k; t.vz *= k; keepIn(race, t); };
+const skid = (race, t, dt) => { if (Math.hypot(t.vx, t.vz) < 0.1) { t.vx = t.vz = 0; return; } const k = Math.exp(-1.6 * dt); t.x += t.vx * dt; t.z += t.vz * dt; t.vx *= k; t.vz *= k; };
 // Something that can't be got through, only round. (Or by a giant: if it breaks, that's the end of it.)
 const solid = (r, breaks) => (race, t, w) => {
   const dx = w.x - t.x, dz = w.z - t.z, d = Math.hypot(dx, dz);

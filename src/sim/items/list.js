@@ -18,7 +18,7 @@ import { GENE, addGene, anyGene } from '../genes/index.js';
 import { cure, stopped, unwell } from '../states.js';
 import { eventOn } from '../events/index.js';
 import { THING } from '../things/index.js';
-import { grounded, onRoad, onward, whereabouts, near, hidden, popped, struck, swapPlaces, flatten, cutWorm, canCut, drop, leave, keepIn, fly, ride, along, did, gadget } from '../acts.js';
+import { grounded, onRoad, onward, whereabouts, near, hidden, popped, struck, swapPlaces, flatten, cutWorm, canCut, drop, leave, fly, ride, along, did, gadget } from '../acts.js';
 
 // Leaves something behind the worm, or sends it on ahead; and the place that's so far on up the road from it, and so far across.
 const behind = (race, w, c, type, back, more) => leave(race, type, w.x - c.here.tx * back, w.z - c.here.tz * back, { owner: w.idx, ...more });
@@ -261,7 +261,7 @@ export default [
       return;
     }
     const out = [...w.kit.bag, leave(race, 'cloud', 0, 0, { n: 1, life: 4 })];
-    for (const t of out) { const a = race.rng.range(-2.6, 2.6), b = race.rng.range(2.5, 6); Object.assign(t, { x: w.x - tx * b + tz * a, z: w.z - tz * b - tx * a, vx: 0, vz: 0, owner: w.idx, grace: 2, life: Math.max(4, Math.min(20, t.life)) }); keepIn(race, t); }
+    for (const t of out) { const a = race.rng.range(-2.6, 2.6), b = race.rng.range(2.5, 6); Object.assign(t, { x: w.x - tx * b + tz * a, z: w.z - tz * b - tx * a, vx: 0, vz: 0, owner: w.idx, grace: 2, kept: false, life: Math.max(4, Math.min(20, t.life)) }); }
     race.things.push(...w.kit.bag); w.kit.bag = null; gadget(race, 'bag', w);
   } },
 ];

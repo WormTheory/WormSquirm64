@@ -2,7 +2,6 @@
 import { locate, pointAt } from '../track.js';
 import { birdOdds, weighted } from '../odds.js';
 import { stun, wear, popped, swapPlaces, fly, leave, cue, racing, grounded, onRoad, leader, last } from '../acts.js';
-import { give, anyItem } from '../items/index.js';
 
 // Rewind: how often everyone's whereabouts are taken down, for how many seconds back, and how long it takes to play them.
 const TAPE = { every: 0.1, keep: 5.5, play: 2.6 };
@@ -16,7 +15,7 @@ export const SYMBOLS = [
   { key: 'bolt', odds: 2, pay(race, w) { if (!(w.giant > 0) && !popped(race, w)) w.shrunk = 5; }, all: (race) => race.events.push({ type: 'zap' }) },
   { key: 'dollar', odds: 3, pay(race, w) { w.money += 5; }, all: (race, up) => race.events.push({ type: 'paid', idx: up[0].idx }) },
   { key: 'skull', odds: 2, pay(race, w) { stun(race, w, 2); } },
-  { key: 'gift', odds: 3, pay(race, w) { give(race, w, anyItem(race)); } },
+  { key: 'gift', odds: 3, pay(race, w) { w.gift = race.rng.range(0.4, 1.4); } }, // (one each, wrapped: sim/items/list.js, PRESENTS)
   { key: 'bird', odds: 1.2, birdy: true, pay() {}, all: (race) => { race.summon = { kind: 'bird' }; } }, // (it's on its way)
 ];
 

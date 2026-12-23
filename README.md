@@ -65,9 +65,15 @@ from the tables. An entry has two halves with the same key: what it does and wha
 The comment at the top of each table says what can go in an entry. `src/sim/acts.js` has the things that can be done to a
 worm (stun it, throw it, cut it in two, swap it with another) for any of them to use. New entries go on the end of a list,
 because it's their places in it that are sent online, and `PROTO` in `src/net/room.js` goes up by one when a list grows, so that two
-versions of the game never play each other. `node tools/rulestest.mjs` checks that every entry has both its halves
-and runs every one of them, `node tools/deedstest.mjs` that each does what it's there to do, and `tools/gallery.cjs`
-photographs them all, to be looked at.
+versions of the game never play each other.
+
+Two files never need each other, even by way of a third: which of them was ready first would come down to luck. Events, items
+and things on the road use `acts.js`, and it knows nothing of them. Items know about events, and not the other way about (an
+event that hands out an item leaves the worm a present, `w.gift`, which it unwraps a moment later).
+
+`node tools/rulestest.mjs` checks all that, and that every entry has both its halves, and runs every one of them;
+`node tools/deedstest.mjs` checks that each does what it's there to do; and `tools/gallery.cjs` photographs them all, to be
+looked at.
 
 ## Items, events and mutations
 
@@ -176,7 +182,7 @@ There is no game server: GitHub Pages only serves files. Players' browsers talk 
 These run in Node, on the race alone, and take seconds:
 
 ```bash
-node tools/rulestest.mjs       # every event, item and mutation has both its halves and runs; and the rules that are easy to break
+node tools/rulestest.mjs       # every event, item and mutation has both its halves and runs, no two files need each other; and the rules that are easy to break
 node tools/deedstest.mjs       # what each of the newer ones does (add events, items or genes for just those)
 node tools/trackcheck.mjs      # each track's length and tightest bend; a bend tighter than the road is wide folds over itself
 node tools/musiccheck.mjs      # every note of every song has a pitch, a length and a volume
@@ -198,7 +204,7 @@ These play the game in a headless browser (they need Playwright), given its addr
 | `chaintest.cjs`, `xtest.cjs` | worms chained together; Worm X, the monkey, and a bird that takes a chained pair |
 | `spectest.cjs` | Spectator Mode: the list, the AUTO VIEW button and the cuts |
 | `ceremonytest.cjs` | the medal ceremony, with worms eaten, cut up and married |
-| `nettest.cjs` | a whole online race between two tabs, from opening a room to the host leaving (it needs only the folder) |
+| `nettest.cjs` | a whole online race between two tabs, from opening a room to the host leaving (it needs only the folder, and loads the game file by file as the web site does) |
 | `fxtest.cjs` | pictures of the second cup's tracks, the older events and the nest |
 | `gallery.cjs` | pictures of any event, item, mutation or state by name, from the player's seat and from the roadside, on any course (`COURSE=7` before the command for the eighth) |
 

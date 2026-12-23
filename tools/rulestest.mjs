@@ -1,5 +1,8 @@
 // Checks the race's own rules, one at a time and with nothing to draw: node tools/rulestest.mjs
 // Each check sets up a small race, puts something in it, runs it on for a while and looks at what happened.
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { STEP, bodyOf } from '../src/sim/race.js';
 import { TRACKS, locate, pointAt } from '../src/sim/track.js';
 import { clearEvent, EVENTS } from '../src/sim/events/index.js';
@@ -7,7 +10,7 @@ import { fling, fly, cutWorm, drop, swapPlaces, leave } from '../src/sim/acts.js
 import { give, ITEMS, ITEM_NAMES } from '../src/sim/items/index.js';
 import { MUTATIONS, GENE, GENES, GENE_NAMES, addGene } from '../src/sim/genes/index.js';
 import { STATES } from '../src/sim/states.js';
-import { THINGS } from '../src/sim/things/index.js';
+import { THING, THINGS } from '../src/sim/things/index.js';
 import { Carry, keyOf } from '../src/sim/carry.js';
 import { EVENT_LOOKS } from '../src/looks/events/index.js';
 import GENE_LOOKS from '../src/looks/genes/index.js';
@@ -18,6 +21,16 @@ import { DEED_SOUNDS, LUNGE_SOUNDS } from '../src/sound/genes.js';
 import { MirrorRace } from '../src/net/mirror.js';
 import { snapshot } from '../src/net/pack.js';
 import { make, put, run, start, item, outBy, has, check, done, WORMBOW } from './bench.mjs';
+
+// ---- the files: none of them imports itself, however far round. (Two that need each other to be ready first can stop the whole
+// game from starting, and whether they do depends on which happens to be asked for first.)
+{
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../src'), files = readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => resolve(root, f)), circles = [], been = {};
+  const needs = (f) => [...readFileSync(f, 'utf8').matchAll(/^(?:import|export)\b[^'"`;]*?'(\.[^']+)'/gm)].map((m) => resolve(dirname(f), m[1])).filter((g) => files.includes(g));
+  const visit = (f, way) => { if (been[f] === 'done') return; if (been[f]) { circles.push([...way.slice(way.indexOf(f)), f].map((g) => relative(root, g)).join(' > ')); return; } been[f] = 'on the way'; for (const g of needs(f)) visit(g, [...way, f]); been[f] = 'done'; };
+  files.forEach((f) => visit(f, []));
+  check('no file imports itself, however far round', files.length > 50 && circles.length === 0, circles.join('; '));
+}
 
 // ---- the tables: every entry has a name, a look and a sound, and no look is left without an entry
 {
@@ -157,6 +170,15 @@ for (const [what, go] of [['a giant', (r, a, b) => { b.giant = 5; }], ['a star',
   item(r, w, 'HOMING'); run(r, 5);
   check("the leader's homing pebble runs on up the road", r.things.some((e) => e.type === 'homing'));
   run(r, 5); check('until its time is up', !r.things.some((e) => e.type === 'homing'));
+}
+
+// ---- what's left on the road, dropped well past the edge of it and still going
+for (const track of [0, WORMBOW]) {
+  const r = make(1, { track }), tr = r.track, flat = THINGS.filter((k) => THING[k].wide), past = [];
+  for (const type of flat) for (const side of [-1, 1]) { const p = pointAt(tr, 80, side * (tr.hw + 3)); leave(r, type, p.x, p.z, { r: 2, to: 2.3, vx: p.tz * side * 6, vz: -p.tx * side * 6 }); }
+  run(r, 1);
+  for (const t of r.things) { const over = Math.abs(locate(tr, t.x, t.z, -1).lat) + THING[t.type].wide - tr.hw - 1; if (over > 0.05) past.push(`${t.type} by ${over.toFixed(1)} m`); }
+  check(`${TRACKS[track].name}: whatever lies on the road stays inside the walls, or on it if there aren't any`, r.things.length === flat.length * 2 && past.length === 0, past.join(', ') || `${r.things.length} of ${flat.length * 2} left`);
 }
 
 // ---- weather
