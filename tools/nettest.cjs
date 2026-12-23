@@ -3,6 +3,7 @@
 // and both come back to the lobby. The game's files are handed to the browser straight from this folder.
 //   node tools/nettest.cjs <folder for screenshots>
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 const fs = require('fs');
 const path = require('path');
 
@@ -10,6 +11,7 @@ const path = require('path');
   const out = process.argv[2], repo = path.join(__dirname, '..');
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });
+  await noEvents(ctx);
   await ctx.route('http://ws.test/**', (route) => {
     const file = path.join(repo, new URL(route.request().url()).pathname);
     if (!file.startsWith(repo) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });

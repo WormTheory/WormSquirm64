@@ -5,10 +5,17 @@ import { EVENTS } from '../sim/events/index.js';
 
 const KEY = 'ws64-settings';
 //   music, sfx: volumes, 0 to 10.   events: whether random events happen in races, and eventFreq how often (1 to 10).
-export const settings = { renderPx: null, uiPx: null, music: 6, sfx: 8, events: false, eventFreq: 5,
+export const settings = { renderPx: null, uiPx: null, music: 6, sfx: 8, events: true, eventFreq: 5,
   // debug: shows the switches below in the options. off: the random events switched off one by one. auto: players' worms race by themselves.
-  debug: false, off: {}, auto: false };
-try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* no storage: defaults */ }
+  debug: false, off: {}, auto: false,
+  v: 2 }; // (which version of the game kept them)
+try {
+  const kept = JSON.parse(localStorage.getItem(KEY) || '{}');
+  // (Random events were off to begin with before version 2, and changing any one option keeps them all: so an "off" from
+  // back then needn't be anybody's choice, and isn't taken for one.)
+  if (!(kept.v >= 2)) { delete kept.events; kept.v = 2; }
+  Object.assign(settings, kept);
+} catch (e) { /* no storage: defaults */ }
 export function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* not kept */ } }
 
 // What each is when left alone: the picture 240 lines on its short side, the HUD and menus two

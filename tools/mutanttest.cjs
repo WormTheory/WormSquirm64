@@ -2,6 +2,7 @@
 // (stacks, and is passed on to a clone), and that a worm's accessories are shared out when it's cut in two.
 //   node tools/mutanttest.cjs <url> <folder for screenshots>
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 (async () => {
   const [url, out] = process.argv.slice(2);
@@ -16,7 +17,7 @@ const { chromium } = require('playwright');
   const quiet = () => page.waitForFunction(() => window.__ws.race.weather.type === 'none', null, { timeout: 30000 });
   // (No items: somebody's shears cutting a worm in two halfway through would make a worm too many.)
   const noItems = () => ws(() => { const r = window.__ws.race; for (const b of r.boxes) b.t = 1e9; r.things = []; for (const w of r.worms) w.kit = {}; });
-  await page.goto(url); await page.waitForTimeout(800);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(800);
   for (const k of ['Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter']) await key(k); // a Grand Prix, first cup
   await noItems(); await page.waitForTimeout(5600);
   const me = await ws(() => window.__ws.G.players[0].me);

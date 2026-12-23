@@ -3,7 +3,7 @@
 A kart racer without the karts. You are a worm. Every button does something; none of them does it well.
 
 What's here so far: eight tracks in two cups (the Wormroom Cup and the Squirm Cup) and an Ultimate Grand Prix of all eight, eight worms, Grand Prix and
-VS Race, computer worms filling the empty places, items, optional random events, music, split screen for up to
+VS Race, computer worms filling the empty places, items, random events, music, split screen for up to
 four, and online play with room codes and a list of open games.
 
 It's published at https://wormtheory.github.io/WormSquirm64/ on every push.
@@ -98,7 +98,7 @@ get the better ones, and one that would be no use just then doesn't come up.
 
 ### Random events
 
-They're switched on in the options, where a slider says how often they come. One is settled on a moment before it starts, along
+They can be switched off in the options, where a slider says how often they come. One is settled on a moment before it starts, along
 with whoever it's coming for, so that anyone only watching can be looking at the right worm.
 
 | file in `src/sim/events/` | events |
@@ -197,7 +197,7 @@ These play the game in a headless browser (they need Playwright), given its addr
 | `tools/…` | what it goes through |
 | --- | --- |
 | `playtest.cjs` | the menus, a little play by keyboard and by touch, every track and every split-screen layout |
-| `menutest.cjs` | the screens after a race, and what's left over from it: changing track, a controller unplugged mid-turn, the picture's memory |
+| `menutest.cjs` | the screens after a race, and what's left over from it: changing track, a controller unplugged mid-turn, the picture's memory; and who has random events |
 | `eventtest.cjs` | every random event from start to finish, what each leaves behind, and the memory they use (`1/2` or `2/2` for half of them) |
 | `itemtest.cjs`, `genetest.cjs` | every item and every mutation, and what each does to the picture |
 | `carrytest.cjs`, `mutanttest.cjs` | what lasts through a cup: a worm cut in two, its money, its scarlet letter, its mutations, an evil clone |
@@ -207,5 +207,7 @@ These play the game in a headless browser (they need Playwright), given its addr
 | `nettest.cjs` | a whole online race between two tabs, from opening a room to the host leaving (it needs only the folder, and loads the game file by file as the web site does) |
 | `fxtest.cjs` | pictures of the second cup's tracks, the older events and the nest |
 | `gallery.cjs` | pictures of any event, item, mutation or state by name, from the player's seat and from the roadside, on any course (`COURSE=7` before the command for the eighth) |
+
+They all start with random events switched off (`noevents.cjs`), so the only ones they meet are the ones they set off.
 
 The numbers that set how a worm moves are `TUNE` in `src/sim/worm.js`.

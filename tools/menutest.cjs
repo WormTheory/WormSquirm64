@@ -1,8 +1,9 @@
 // Checks the way round the screens after a race, and what's left over from it: CHANGE TRACK and backing out of it, a
 // controller unplugged with its stick held over, races piling things up on the graphics card, hail at the medal ceremony,
-// and who drives a fused worm in the next race.
+// and who drives a fused worm in the next race. And who has random events: everybody who hasn't switched them off.
 //   node tools/menutest.cjs <url> <folder for screenshots>
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 (async () => {
   const [url, out] = process.argv.slice(2);
@@ -20,7 +21,7 @@ const { chromium } = require('playwright');
     await ws(() => { const r = window.__ws.race, A = ['SQUIRM', 'WIGGLE', 'FLOP']; r.weather.on = false; r.weather.next = Infinity; r.boxes.forEach((b) => { b.t = 1e9; }); for (let n = 0; r.state !== 'done' && n < 90000; n++) { if (n % 12 === 0) r.worms.forEach((w) => { if (w.human) r.press(w.idx, A[(n / 12) % 3]); }); r.step(1 / 60); } });
     await page.waitForSelector('.panel table', { timeout: 10000 }); await page.waitForTimeout(300);
   };
-  await page.goto(url); await page.waitForTimeout(800);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(800);
 
   // A VS race, through the menus: title, VS, player one, worm, track.
   await key('Enter'); await key('ArrowRight'); for (let i = 0; i < 6; i++) await key('Enter');
@@ -66,6 +67,23 @@ const { chromium } = require('playwright');
   const bird = async () => { await ws(() => { window.__ws.quick(1, 0); const r = window.__ws.race; while (r.clock < 1) r.step(1 / 60); window.__ws.event('bird', window.__ws.G.players[0].me); for (let n = 0; n < 340; n++) r.step(1 / 60); }); await page.waitForTimeout(700); return ws(() => window.__ws.memory.geometries); };
   await bird(); const first = await bird(); await bird(); await bird(); const later = await bird();
   check(`five races with a bird leave nothing behind on the graphics card (${first} shapes, then ${later})`, first > 5 && later <= first + 5);
+
+  // Random events, in a browser that's never been here, and in one that has: kept is what it has in store.
+  const visit = async (kept) => {
+    const p = await browser.newPage(); p.on('pageerror', (e) => errs.push(e.message)); // (a page of its own has a store of its own)
+    if (kept) await p.addInitScript((k) => { try { if (!localStorage.getItem('ws64-settings')) localStorage.setItem('ws64-settings', k); } catch (e) { /* (an empty page) */ } }, kept);
+    await p.goto(url); await p.waitForTimeout(600); return p;
+  };
+  const inRace = (p) => p.evaluate(() => { window.__ws.quick(1, 0); return window.__ws.race.weather.on; });
+  const newcomer = await visit();
+  check('nothing happens to the worms behind the title', await newcomer.evaluate(() => window.__ws.phase === 'menu' && !window.__ws.race.weather.on));
+  check('a newcomer has random events', await inRace(newcomer));
+  const back = await visit('{"music":3,"events":false}');
+  check('so does somebody with an "off" from before they came switched on, who keeps the rest', await inRace(back) && await back.evaluate(() => window.__ws.settings.music) === 3);
+  await newcomer.reload(); await newcomer.waitForTimeout(600);
+  await newcomer.click('text=OPTIONS'); await newcomer.click('text=RANDOM EVENTS: ON'); await newcomer.reload(); await newcomer.waitForTimeout(600);
+  await newcomer.click('text=OPTIONS'); const off = await newcomer.locator('text=RANDOM EVENTS: OFF').count();
+  check('and whoever switches them off has none, the next time as well', off === 1 && !await inRace(newcomer));
 
   console.log('errors:', errs.length ? errs : 'none');
   await browser.close();

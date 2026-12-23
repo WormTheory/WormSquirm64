@@ -4,6 +4,7 @@
 // player sees it, and a little later from beside the road).
 //   node tools/gallery.cjs <url> <folder> [what: events, states, things, genes, items (all of them)] [names, or 1/3 for the first of three shares]
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 // When to take an event's pictures, in seconds from its start, if not at the usual times; and anything to be done first.
 const AT = { storm: [1.3, 4.2], meteor: [2.4, 3.35], hats: [3, 8], balloons: [1.5, 3.5], disco: [1.2, 5.3], snowball: [2, 6], lights: [1, 3.6], train: [2.5, 3.6], conveyor: [1, 3], snakes: [1, 4], toll: [2, 5], plug: [1.5, 4], cash: [1.5, 3.4], shells: [0.6, 2.3], wires: [1, 4], claw: [1.3, 3], cocoon: [2, 4.3], divorce: [1.5, 2.2], cat: [1.5, 2.1], shark: [2, 3.6], fetch: [0.8, 3], bees: [1, 5], ufo: [1.8, 5], seance: [2.5, 6], clowns: [2, 4.5], bus: [1.5, 4], crown: [1.5, 4.5], strike: [1, 3], identity: [1, 4], slots: [1.2, 4.3], elastic: [1.5, 3.2], rewind: [0.8, 1.8], fastfwd: [1, 3], flip: [0.5, 3], advert: [1, 4], budget: [1, 4], tilt: [1, 3], tips: [1, 2.6], birds2: [1, 2], arrest: [1.5, 3], marry: [1.5, 4], chain: [1.5, 4] };
@@ -25,7 +26,7 @@ const LAST = ['crown', 'bus']; // (events that come for whoever's at the back)
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   page.on('pageerror', (e) => errs.push(e.message));
   const ws = (fn, arg) => page.evaluate(fn, arg), drawn = () => ws(() => new Promise((ok) => { let n = 4; const f = () => (n-- ? requestAnimationFrame(f) : ok()); f(); }));
-  await page.goto(url); await page.waitForTimeout(700);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(700);
   // (A race of eight that's been going a while, stopped, with the player in front, or at the back.)
   const race = async (secs, back) => {
     await ws((course) => { window.__ws.quick(1, course); window.__ws.game.phase = 'paused'; }, Number(process.env.COURSE) || 0);

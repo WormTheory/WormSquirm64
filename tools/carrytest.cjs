@@ -3,6 +3,7 @@
 // second race. Also takes pictures of those events, the monkey, and an island's shore.
 //   node tools/carrytest.cjs <url> <folder for screenshots>
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 (async () => {
   const [url, out] = process.argv.slice(2);
@@ -20,7 +21,7 @@ const { chromium } = require('playwright');
     const r = window.__ws.race, A = ['SQUIRM', 'WIGGLE', 'FLOP'];
     for (let n = 0; r.state !== 'done' && n < 90000; n++) { if (n % 12 === 0) r.worms.forEach((w) => { if (w.human) r.press(w.idx, A[(n / 12) % 3]); }); r.step(1 / 60); }
   });
-  await page.goto(url); await page.waitForTimeout(800);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(800);
   // Main menu -> Grand Prix -> keyboard as player 1 -> first worm -> first cup.
   for (const k of ['Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter']) await key(k);
   await noItems(); await page.waitForTimeout(5600);

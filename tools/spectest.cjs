@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 (async () => {
   const [url, out] = process.argv.slice(2);
   const browser = await chromium.launch(), errs = [], fails = [];
@@ -8,7 +9,7 @@ const { chromium } = require('playwright');
   const key = async (k, wait = 200) => { await page.keyboard.press(k); await page.waitForTimeout(wait); };
   const check = (what, ok) => { console.log((ok ? 'ok    ' : 'FAIL  ') + what); if (!ok) fails.push(what); };
   const ws = (fn, arg) => page.evaluate(fn, arg);
-  await page.goto(url); await page.waitForTimeout(800);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(800);
   await key('Enter'); await key('ArrowRight'); await key('Enter'); // START -> VS (second) -> players
   await page.screenshot({ path: `${out}/spec-menu.png` });
   await key('ArrowDown'); await page.screenshot({ path: `${out}/spec-menu-foc.png` });

@@ -2,6 +2,7 @@
 // and the nest a player watches once the bird has had their worm.
 //   node tools/fxtest.cjs <url> <folder for screenshots>
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 (async () => {
   const [url, out] = process.argv.slice(2);
@@ -12,7 +13,7 @@ const { chromium } = require('playwright');
   const shot = (n) => page.screenshot({ path: `${out}/fx-${n}.png` });
   const ws = (fn, arg) => page.evaluate(fn, arg);
   const race = (n, track) => ws(([n, track]) => { window.__ws.quick(n, track); const r = window.__ws.race; while (r.clock < 2) r.step(1 / 60); }, [n, track]);
-  await page.goto(url); await page.waitForTimeout(800);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(800);
   for (const t of [4, 5, 6, 7]) { await race(1, t); await page.waitForTimeout(700); await shot('track' + t); }
   // Wormbow Road: shove the player's worm off the edge and catch it falling.
   await ws(() => { const r = window.__ws.race, w = r.worms[window.__ws.G.players[0].me]; w.x += 40; r.step(1 / 60); });

@@ -2,6 +2,7 @@
 // little, then looks at each track and each split-screen layout. Saves screenshots along the way.
 //   node tools/playtest.cjs <url> <folder for screenshots>
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 (async () => {
   const [url, out] = process.argv.slice(2);
@@ -15,7 +16,7 @@ const { chromium } = require('playwright');
     const shot = (n) => page.screenshot({ path: `${out}/${name}-${n}.png` });
     const key = async (k, wait = 150) => { await page.keyboard.press(k); await page.waitForTimeout(wait); };
     const ws = (fn, arg) => page.evaluate(fn, arg);
-    await page.goto(url);
+    await noEvents(page); await page.goto(url);
     await page.waitForTimeout(1000);
     await shot('title');
     if (!hasTouch) {

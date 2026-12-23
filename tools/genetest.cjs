@@ -2,6 +2,7 @@
 // poisonous and spiky ones do at the nest. Takes a picture of each mutation.
 //   node tools/genetest.cjs <url> <folder for screenshots>
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 (async () => {
   const [url, out] = process.argv.slice(2);
@@ -13,7 +14,7 @@ const { chromium } = require('playwright');
   const ws = (fn, arg) => page.evaluate(fn, arg);
   const check = (what, ok) => { console.log((ok ? 'ok    ' : 'FAIL  ') + what); if (!ok) fails.push(what); };
   const quiet = () => page.waitForFunction(() => window.__ws.race.weather.type === 'none', null, { timeout: 30000 });
-  await page.goto(url); await page.waitForTimeout(800);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(800);
   await ws(() => window.__ws.quick(1, 0)); await page.waitForTimeout(6000);
   const me = await ws(() => window.__ws.G.players[0].me), NAMES = await ws(() => window.__ws.lists.genes);
   await ws(() => { const r = window.__ws.race; r.weather.on = false; r.weather.next = Infinity; while (r.clock < 2) r.step(1 / 60); const p = window.__ws.G.players[0]; p.cam.pitch = 0.32; p.cam.yaw += 2.2; });

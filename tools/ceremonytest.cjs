@@ -3,6 +3,7 @@
 // bronze to half of one. Also prints what they say, to read it over.
 //   node tools/ceremonytest.cjs <url> <folder for screenshots>
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 (async () => {
   const [url, out] = process.argv.slice(2);
@@ -14,7 +15,7 @@ const { chromium } = require('playwright');
   const key = async (k, wait = 150) => { await page.keyboard.press(k); await page.waitForTimeout(wait); };
   const ws = (fn, arg) => page.evaluate(fn, arg);
   const check = (what, ok) => { console.log((ok ? 'ok    ' : 'FAIL  ') + what); if (!ok) fails.push(what); };
-  await page.goto(url); await page.waitForTimeout(800);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(800);
   for (const k of ['Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter']) await key(k); // a Grand Prix, first cup
   for (let race = 0; race < 4; race++) {
     await page.waitForFunction(() => window.__ws.phase === 'race', null, { timeout: 10000 });

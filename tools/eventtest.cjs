@@ -3,6 +3,7 @@
 // (What each event does is checked in deedstest.mjs, and gallery.cjs takes pictures of them.)
 //   node tools/eventtest.cjs <url> <folder for screenshots> [1/2 for the first half of them, 2/2 for the rest]
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 (async () => {
   const [url, out, half] = process.argv.slice(2);
@@ -12,7 +13,7 @@ const { chromium } = require('playwright');
   page.on('pageerror', (e) => errs.push(e.message));
   const ws = (fn, arg) => page.evaluate(fn, arg);
   const check = (what, ok, more = '') => { console.log((ok ? 'ok    ' : 'FAIL  ') + what + (ok || !more ? '' : '  (' + more + ')')); if (!ok) fails.push(what); };
-  await page.goto(url); await page.waitForTimeout(800);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(800);
   // (The game's own clock is stopped, and the race run on by hand, a bit for each picture.)
   await ws(() => {
     window.__ws.quick(2, 0); window.__ws.game.phase = 'paused';
@@ -29,6 +30,7 @@ const { chromium } = require('playwright');
       for (const o of r.worms) { o.out = false; o.fusedTo = -1; o.chains = o.chains.filter((i) => i < r.worms.length); if (o.wed >= r.worms.length) o.wed = -1; o.money = 30; o.wolf = 0; }
       if (kind === 'divorce') { const o = r.worms[(me + 3) % 8]; w.chains = [o.idx]; o.chains = [me]; w.wed = o.idx; o.wed = me; } else if (kind === 'marry' || kind === 'chain') for (const o of r.worms) { o.chains = []; o.wed = -1; }
       if (kind === 'seance') r.worms[(me + 2) % 8].out = r.worms[(me + 5) % 8].out = true;
+      if (kind === 'shells') { [1, 2].forEach((i) => Object.assign(r.worms[(me + i) % 8], { x: w.x + i * 1.5, z: w.z, s: w.s, prog: w.prog, lap: w.lap, hint: w.hint, lift: 0, fall: 0, flight: null, tow: null })); Object.assign(w, { lift: 0, fall: 0, flight: null, tow: null }); } // (it takes three that are near each other)
       r.things = []; r.chicks = 3;
       const type = event(kind, me);
       if (type === 'none') return 'did not start';

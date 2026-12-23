@@ -1,6 +1,7 @@
 // Uses every item on a worm in the middle of the pack and checks what the newer ones do. Takes a few pictures.
 //   node tools/itemtest.cjs <url> <folder for screenshots>
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 (async () => {
   const [url, out] = process.argv.slice(2);
@@ -10,7 +11,7 @@ const { chromium } = require('playwright');
   page.on('pageerror', (e) => errs.push(e.message));
   const ws = (fn, arg) => page.evaluate(fn, arg);
   const check = (what, ok, more = '') => { console.log((ok ? 'ok    ' : 'FAIL  ') + what + (ok || more === '' ? '' : `  (${more})`)); if (!ok) fails.push(what); };
-  await page.goto(url); await page.waitForTimeout(800);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(800);
   await ws(() => window.__ws.quick(1, 0)); await page.waitForTimeout(6000);
   const me = await ws(() => window.__ws.G.players[0].me);
   const run = (secs) => ws((secs) => { const r = window.__ws.race; for (let n = 0; n < secs * 60; n++) r.step(1 / 60); }, secs);
@@ -36,7 +37,7 @@ const { chromium } = require('playwright');
   const before = await ws((me) => window.__ws.race.worms[me].items, me);
   await one(26); await run(5.5);
   { const got = await ws((me) => window.__ws.race.worms[me].items, me); check('the egg hatched into something', got === before + 2, got - before); }
-  await one(17); await run(7); // (they wait for it, if one of them has sent it up in the air)
+  await one(17); for (let n = 0; n < 15 && await ws((me) => window.__ws.race.worms[me].magnet > 0, me); n++) await run(3); // (they wait for it, if one of them has sent it up in the air)
   check('the magnet brought three more', await ws((me) => window.__ws.race.worms[me].items, me) === before + 6);
   // The shovel: forwards, underground.
   const s0 = await ws((me) => { const w = window.__ws.race.worms[me]; w.stun = 0; return w.prog; }, me);

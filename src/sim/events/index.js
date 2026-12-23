@@ -1,4 +1,4 @@
-// Random events: things that happen to a race, off and on, when they're switched on in the options. This file settles
+// Random events: things that happen to a race, off and on, unless they're switched off in the options. This file settles
 // which comes next and when, starts it, runs it and clears up after it. The events themselves are in the files beside
 // this one, one entry each, and nothing else has to know about a new one but the pictures and sounds (looks/events).
 //   key       what it's called in the code, in the settings and in messages

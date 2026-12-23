@@ -2,6 +2,7 @@
 // chain allows, dance side by side, and are still chained in the next race of a cup. Takes pictures on the way.
 //   node tools/chaintest.cjs <url> <folder for screenshots>
 const { chromium } = require('playwright');
+const noEvents = require('./noevents.cjs');
 
 (async () => {
   const [url, out] = process.argv.slice(2);
@@ -13,7 +14,7 @@ const { chromium } = require('playwright');
   const key = async (k, wait = 150) => { await page.keyboard.press(k); await page.waitForTimeout(wait); };
   const ws = (fn, arg) => page.evaluate(fn, arg);
   const check = (what, ok) => { console.log((ok ? 'ok    ' : 'FAIL  ') + what); if (!ok) fails.push(what); };
-  await page.goto(url); await page.waitForTimeout(800);
+  await noEvents(page); await page.goto(url); await page.waitForTimeout(800);
   // Main menu -> Grand Prix -> keyboard as player 1 -> first worm -> the cups: the third is all eight tracks.
   for (const k of ['Enter', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter']) await key(k);
   await shot('cups');
